@@ -1,0 +1,46 @@
+{
+  "name": "apollonian-disks",
+  "version": "0.1.0",
+  "description": "Experimental TypeScript tools for Kocik-style disk coordinates and Apollonian packing graphs.",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE", "CONTRIBUTING.md"],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "cov": "vitest run --coverage",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "apollonian",
+    "apollonian-packing",
+    "circle-packing",
+    "disk-geometry",
+    "inversive-geometry",
+    "kocik",
+    "descartes-theorem",
+    "computational-geometry",
+    "exact-arithmetic",
+    "graph"
+  ],
+  "author": "Seth Lawrence",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.4",
+    "tsup": "^8.5.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.4"
+  },
+  "dependencies": {
+    "fraction.js": "^5.3.4"
+  }
+}
