@@ -551,10 +551,14 @@ export class KocikDisk implements KocikDiskLike {
      */
     let newBeta: Scalar;
 
+    // γ and the dotted coordinates must be measured from the center of the
+    // inversion circle, so shift it to the origin first and shift back at the end.
+    const shifted = this.translate(inversionCircle.x.neg(), inversionCircle.y.neg());
+
     if (this.isPoint) {
       newBeta = Number.POSITIVE_INFINITY; // Points remain points under inversion
     } else {
-      newBeta = this.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
+      newBeta = shifted.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
     }
 
     if (isZeroScalar(newBeta)) {
@@ -565,8 +569,8 @@ export class KocikDisk implements KocikDiskLike {
     }
 
     return new KocikDisk({
-      xDot: this.xDot,
-      yDot: this.yDot,
+      xDot: shifted.xDot,
+      yDot: shifted.yDot,
       beta: newBeta,
     }).translate(inversionCircle.x, inversionCircle.y);
   }

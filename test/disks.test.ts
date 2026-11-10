@@ -969,13 +969,9 @@ describe('KocikDisk.invert', () => {
     const eInversionCircle = inversionCircle.toEuclideanDisk() as EuclideanDiskTest;
     const expectedEuclidean = invertEuclideanDisk(eDisk, eInversionCircle);
 
-    expect(inverted.x).equals(expectedEuclidean.x);
-    // expect(inverted.y).equals(expectedEuclidean.y);
-    expect(inverted.r).equals(expectedEuclidean.r);
-    
-    // expect(inverted.x.equals(expectedEuclidean.x)).toBe(true);
-    // expect(inverted.y.equals(expectedEuclidean.y)).toBe(true);
-    // expect(scalarEqual(inverted.r, expectedEuclidean.r)).toBe(true);
+    expect(inverted.x.equals(expectedEuclidean.x)).toBe(true);
+    expect(inverted.y.equals(expectedEuclidean.y)).toBe(true);
+    expect(scalarEqual(inverted.r, expectedEuclidean.r)).toBe(true);
   });
 
   // it('compares with Euclidean inversion for many random disks and inversion circles', () => {
@@ -1032,6 +1028,141 @@ describe('KocikDisk.invert', () => {
     expect(() => disk.invert(inversionCircle)).toThrow(
       'Inversion resulted in a half-plane, but orientation handling is not implemented yet.'
     );
+  });
+});
+
+// Reference: Kocik, "Geometry of inversions" (Chapter 8).
+//   Definition (1.1):      |OP| |OP'| = R^2, with O the center of the inversion circle.
+//   Proposition 12 (2.1):  d' = d R^2 / (d^2 - r^2),  r' = r R^2 / (d^2 - r^2),
+//                          with d measured from O. r' keeps its sign, so the
+//                          orientation flips when the center O lies inside the disk.
+describe('KocikDisk.invert (Kocik Chapter 8)', () => {
+  const euclid = (x: Scalar, y: Scalar, r: Scalar) => KocikDisk.fromEuclidean({ x, y, r });
+
+  function expectSameDisk(actual: KocikDisk, expected: KocikDisk) {
+    expect(actual.xDot.equals(expected.xDot)).toBe(true);
+    expect(actual.yDot.equals(expected.yDot)).toBe(true);
+    expect(actual.vectorBeta.equals(expected.vectorBeta)).toBe(true);
+    expect(actual.orientation).toBe(expected.orientation);
+  }
+
+  // Formula (2.1), signed, written directly in Euclidean terms.
+  function invertByProposition12(disk: KocikDisk, circle: KocikDisk): KocikDisk {
+    const dx = disk.x.sub(circle.x);
+    const dy = disk.y.sub(circle.y);
+    const r = toFraction(disk.r);
+    const R = toFraction(circle.r);
+    const scale = R.mul(R).div(dx.mul(dx).add(dy.mul(dy)).sub(r.mul(r)));
+
+    return euclid(circle.x.add(dx.mul(scale)), circle.y.add(dy.mul(scale)), r.mul(scale));
+  }
+
+  function countTangentPairs(disks: KocikDisk[]): number {
+    let count = 0;
+    for (let i = 0; i < disks.length; i++) {
+      for (let j = i + 1; j < disks.length; j++) {
+        if (disks[i].isTangentTo(disks[j])) count++;
+      }
+    }
+    return count;
+  }
+
+  const windowSeed = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP]
+    .map((data) => new KocikDisk(data));
+
+  it('solves Problem 5: two tangent unit circles inverted through each other', () => {
+    // A: center (1, 1), r = 1.  B: center (3, 1), r = 1.
+    // By (2.1) with d = 2, r = R = 1: d' = 2/3 and r' = 1/3.
+    const a = euclid(1, 1, 1);
+    const b = euclid(3, 1, 1);
+
+    expectSameDisk(b.invert(a), euclid(new Fraction(5, 3), 1, new Fraction(1, 3)));
+    expectSameDisk(a.invert(b), euclid(new Fraction(7, 3), 1, new Fraction(1, 3)));
+  });
+
+  it('leaves a circle perpendicular to the inversion circle unchanged (Proposition 6)', () => {
+    // d^2 = R^2 + r^2 with d = 5, R = 3, r = 4.
+    const inversionCircle = euclid(2, 3, 3);
+    const disk = euclid(7, 3, 4);
+
+    expect(disk.isPerpendicularTo(inversionCircle)).toBe(true);
+    expectSameDisk(disk.invert(inversionCircle), disk);
+  });
+
+  it('preserves tangency through an off-origin inversion circle (Corollary 11)', () => {
+    const inversionCircle = new KocikDisk({
+      xDot: new Fraction(7, 2),
+      yDot: new Fraction(1, 3),
+      beta: new Fraction(5, 4),
+    });
+
+    expect(countTangentPairs(windowSeed)).toBe(6);
+    expect(countTangentPairs(windowSeed.map((disk) => disk.invert(inversionCircle)))).toBe(6);
+  });
+
+  it('is an involution: inverting twice returns the original disk', () => {
+    const inversionCircle = euclid(new Fraction(-3, 2), new Fraction(5, 7), new Fraction(4, 3));
+    const disks = [
+      euclid(8, 2, 1),
+      euclid(new Fraction(1, 3), new Fraction(-2, 5), new Fraction(7, 4)),
+      euclid(-1, 1, -6),
+    ];
+
+    for (const disk of disks) {
+      expectSameDisk(disk.invert(inversionCircle).invert(inversionCircle), disk);
+    }
+  });
+
+  it('flips the orientation of a disk inverted through itself', () => {
+    // Same circle, negated signed radius. The quandle axiom A∘A = A of
+    // Problem 7 therefore holds for circles, not for oriented disks.
+    const disk = euclid(1, 1, 1);
+    const inverted = disk.invert(disk);
+
+    expect(inverted.x.equals(disk.x)).toBe(true);
+    expect(inverted.y.equals(disk.y)).toBe(true);
+    expect(scalarEqual(inverted.r, disk.r, true)).toBe(true);
+    expect(inverted.orientation).toBe(-1);
+  });
+
+  it('throws when the disk passes through an off-origin inversion center', () => {
+    // Center (5, 2), r = 3 passes through (2, 2), the center of the inversion circle.
+    const inversionCircle = euclid(2, 2, 1);
+    const disk = euclid(5, 2, 3);
+
+    expect(() => disk.invert(inversionCircle)).toThrow(
+      'Inversion resulted in a half-plane, but orientation handling is not implemented yet.'
+    );
+  });
+
+  it('matches formula (2.1) on a fixed corpus of rational disks and inversion circles', () => {
+    // Deterministic generator, so a failure is reproducible.
+    let state = 20261109;
+    const next = () => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return state / 2147483648;
+    };
+    const rational = () => new Fraction(Math.floor(next() * 41) - 20, 1 + Math.floor(next() * 6));
+
+    let compared = 0;
+    for (let i = 0; i < 300; i++) {
+      const r = rational();
+      const R = rational();
+      if (r.equals(0) || R.equals(0)) continue;
+
+      const disk = euclid(rational(), rational(), r);
+      const inversionCircle = euclid(rational(), rational(), R);
+
+      // Skip disks through the inversion center: their image is a half-plane.
+      const dx = disk.x.sub(inversionCircle.x);
+      const dy = disk.y.sub(inversionCircle.y);
+      if (dx.mul(dx).add(dy.mul(dy)).equals(r.mul(r))) continue;
+
+      expectSameDisk(disk.invert(inversionCircle), invertByProposition12(disk, inversionCircle));
+      compared++;
+    }
+
+    expect(compared).toBeGreaterThan(250);
   });
 });
 
