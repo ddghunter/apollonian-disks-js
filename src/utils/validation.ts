@@ -1,5 +1,5 @@
 // src/validation.ts
-import Fraction from 'fraction.js';
+import { Fraction } from '../fraction';
 
 import type { Scalar } from '../types';
 

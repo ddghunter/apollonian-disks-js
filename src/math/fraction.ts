@@ -1,4 +1,4 @@
-import Fraction from 'fraction.js';
+import { Fraction } from '../fraction';
 
 export function sqrtFraction(value: Fraction): Fraction {
   if (value.compare(0) < 0) {

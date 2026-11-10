@@ -1,5 +1,5 @@
 // src/settings.ts
-import Fraction from 'fraction.js';
+import { Fraction } from './fraction';
 
 export const DISK_DESCARTES_CONJUGATE: Fraction = new Fraction(-7);
 export const DISK_NORM: Fraction = new Fraction(1);

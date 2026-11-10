@@ -22,6 +22,7 @@ function snapshot(packing: ApollonianPacking): string {
     disks: packing.disks,
     edges: packing.edges,
     pendingFaces: packing.pendingFaces,
+    deferredFaces: packing.deferredFaces,
     processedFaces: packing.processedFaces,
   });
 }
@@ -92,12 +93,27 @@ describe('computeDescartesCandidates input', () => {
   it('throws for a triple whose completion needs an irrational root', () => {
     // Curvatures 1, 1, 2 give a pairwise sum of 5.
     const triple: PackingDisk[] = [
-      { xDot: 0, yDot: 0, beta: 1 },
-      { xDot: 2, yDot: 0, beta: 1 },
-      { xDot: 2, yDot: 3, beta: 2 },
+      { xDot: '0', yDot: '0', beta: '1' },
+      { xDot: '2', yDot: '0', beta: '1' },
+      { xDot: '2', yDot: '3', beta: '2' },
     ];
 
     expect(() => computeDescartesCandidates(triple)).toThrow('has no exact rational square root');
+  });
+
+  it('skips the zero-curvature completion and returns the finite one', () => {
+    // Curvatures 1, 1, 4 give a zero-curvature completion (a line). Euclidean
+    // check: radius 1/12 tangent to unit disks at (+-1, 0) gives center (0, 5/12),
+    // which is also tangent to the radius-1/4 disk at (0, 3/4).
+    const triple: PackingDisk[] = [
+      { xDot: '1', yDot: '0', beta: '1' },
+      { xDot: '-1', yDot: '0', beta: '1' },
+      { xDot: '0', yDot: '3', beta: '4' },
+    ];
+
+    expect(computeDescartesCandidates(triple)).toEqual([
+      { xDot: '0', yDot: '5', beta: '12', depth: 1 },
+    ]);
   });
 
   it('still returns both completions for a valid triple', () => {
@@ -106,8 +122,8 @@ describe('computeDescartesCandidates input', () => {
     );
 
     expect(candidates.map((disk) => [disk.xDot, disk.yDot, disk.beta]).sort()).toEqual([
-      [0, -2, 3],
-      [0, 2, 3],
+      ['0', '-2', '3'],
+      ['0', '2', '3'],
     ]);
   });
 });
@@ -126,7 +142,7 @@ describe('ApollonianPacking construction', () => {
     'rejects maxCurvature %s',
     (maxCurvature) => {
       expect(() => new ApollonianPacking(windowSeed, { maxCurvature })).toThrow(
-        '`maxCurvature` must be a finite number or Fraction that is at least 1.',
+        '`maxCurvature` must be a finite integer, Fraction or rational string that is at least 1.',
       );
     },
   );
@@ -157,13 +173,40 @@ describe('ApollonianPacking construction', () => {
     );
   });
 
-  it('does not require a tangent triple when skipChecks is set', () => {
-    const packing = new ApollonianPacking([WINDOW_MAIN, WINDOW_TOP, WINDOW_BOTTOM], {
-      maxDepth: 1,
-      skipChecks: true,
-    });
+  it('has no option to skip the seed scan', () => {
+    const options = { maxDepth: 1, skipSeedScan: true, skipChecks: true };
 
-    expect(packing.pendingFaces).toHaveLength(0);
+    expect(() => new ApollonianPacking([WINDOW_MAIN, WINDOW_TOP, WINDOW_BOTTOM], options)).toThrow(
+      'Seed disks contain no three mutually tangent disks',
+    );
+  });
+
+  it('rejects a seed disk that belongs to no tangent triple', () => {
+    // A small disk in the gap below the left and right disks, touching nothing.
+    const stray = KocikDisk.fromEuclidean({ x: 0, y: '-3/5', r: '1/10' }).toJSON();
+    const before = [...windowSeed];
+
+    expect(() => new ApollonianPacking([...windowSeed, stray], { maxDepth: 1 })).toThrow(
+      'Seed disk 4 is not part of any three mutually tangent seed disks.',
+    );
+    expect(windowSeed).toEqual(before);
+  });
+
+  it.each<[string, KocikDiskData]>([
+    ['crosses another seed disk', KocikDisk.fromEuclidean({ x: 0, y: 0, r: '1/4' }).toJSON()],
+    ['lies inside another seed disk', KocikDisk.fromEuclidean({ x: '1/2', y: 0, r: '1/4' }).toJSON()],
+    ['lies outside the outer disk', KocikDisk.fromEuclidean({ x: 5, y: 0, r: 1 }).toJSON()],
+    ['is a second outer disk', KocikDisk.fromEuclidean({ x: 0, y: 0, r: -3 }).toJSON()],
+  ])('rejects a seed disk that %s', (_label, extra) => {
+    expect(() => new ApollonianPacking([...windowSeed, extra], { maxDepth: 1 })).toThrow(
+      /^Seed disks \d and 4 overlap\.$/,
+    );
+  });
+
+  it('accepts seeds that only touch', () => {
+    const five = [...windowSeed, WINDOW_BOTTOM];
+
+    expect(new ApollonianPacking(five, { maxDepth: 1 }).numDisks).toBe(5);
   });
 });
 
@@ -186,7 +229,7 @@ describe('ApollonianPacking per-call limits', () => {
 
     for (const maxCurvature of [Number.NaN, Number.POSITIVE_INFINITY, 0]) {
       expect(() => packing.generateBatch({ maxCurvature })).toThrow(
-        '`maxCurvature` must be a finite number or Fraction that is at least 1.',
+        '`maxCurvature` must be a finite integer, Fraction or rational string that is at least 1.',
       );
     }
     expect(snapshot(packing)).toBe(before);
@@ -216,7 +259,7 @@ describe('ApollonianPacking per-call limits', () => {
 });
 
 describe('ApollonianPacking.mergeWorkerResult face validation', () => {
-  const candidate: PackingDisk = { xDot: 50, yDot: 50, beta: 9, depth: 1 };
+  const candidate: PackingDisk = { xDot: '50', yDot: '50', beta: '9', depth: 1 };
 
   it.each([
     ['an out-of-range index', [0, 1, 99]],
@@ -226,10 +269,12 @@ describe('ApollonianPacking.mergeWorkerResult face validation', () => {
     ['too few indexes', [0, 1]],
   ])('rejects a face with %s and leaves the graph unchanged', (_label, face) => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const { jobId } = packing.takeWorkerJob(1);
     const before = snapshot(packing);
 
     expect(() =>
       packing.mergeWorkerResult({
+        jobId,
         proposals: [{ face: face as [number, number, number], candidates: [candidate] }],
       }),
     ).toThrow('is not a valid face');
@@ -244,9 +289,43 @@ describe('ApollonianPacking.mergeWorkerResult face validation', () => {
 
     expect(() =>
       packing.mergeWorkerResult({
+        jobId: job.jobId,
         proposals: [valid, { face: [0, 1, 99], candidates: [candidate] }],
       }),
     ).toThrow('is not a valid face');
     expect(snapshot(packing)).toBe(before);
+  });
+});
+
+describe('the packing cannot be edited by hand', () => {
+  const packing = () => new ApollonianPacking(windowSeed, { maxDepth: 1 });
+
+  it.each([
+    'addDisk', 'addEdge', 'addPendingFace', 'addProcessedFace', 'createFaceJob',
+    'store', 'diskStore', 'edgeStore', 'pendingFaceStore', 'deferredFaceStore', 'processedFaceStore',
+    'inFlight', 'issuedJobs', 'maxDepth', 'maxCurvature', 'deferredLimit',
+  ])('does not expose %s', (name) => {
+    const target = packing() as unknown as Record<string, unknown>;
+
+    expect(name in target).toBe(false);
+    expect(target[name]).toBeUndefined();
+  });
+
+  it('does not export the store classes from the package entry', async () => {
+    const entry = await import('../src/index') as Record<string, unknown>;
+
+    expect(Object.keys(entry).filter((name) => /Store|canonicalFace|packingFaceKey/.test(name))).toEqual([]);
+    expect(entry.ApollonianPacking).toBe(ApollonianPacking);
+  });
+
+  it('answers whether a disk is in the packing', () => {
+    const target = packing();
+
+    expect(target.has(WINDOW_TOP)).toBe(true);
+    expect(target.has(new KocikDisk(WINDOW_TOP))).toBe(true);
+    expect(target.has(target.disks[1])).toBe(true);
+    expect(target.has(WINDOW_BOTTOM)).toBe(false);
+    target.generate();
+    expect(target.has(WINDOW_BOTTOM)).toBe(true);
   });
 });

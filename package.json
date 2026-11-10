@@ -7,17 +7,28 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
     }
   },
   "files": ["dist", "README.md", "LICENSE", "CONTRIBUTING.md"],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsup",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:package": "node test-package/consumer.cjs && node test-package/consumer.mjs && node examples/apollonian-window.mjs && tsc -p test-package",
     "cov": "vitest run --coverage",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run test:package"
   },
   "keywords": [
     "apollonian",
@@ -33,6 +44,14 @@
   ],
   "author": "Seth Lawrence",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ddghunter/apollonian-disks-js.git"
+  },
+  "homepage": "https://github.com/ddghunter/apollonian-disks-js#readme",
+  "bugs": {
+    "url": "https://github.com/ddghunter/apollonian-disks-js/issues"
+  },
   "type": "commonjs",
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.4",

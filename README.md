@@ -33,7 +33,7 @@ The longer-term hope is to make this a useful playground for:
 - testing mathematical ideas in code without immediately losing exactness to
   floating-point error
 
-## Origin And Intent
+## Origin & Intent
 
 This project began as a response to Jerzy Kocik's request for an interactive
 disk dashboard: a place to play with disks, transformations, and packing
@@ -47,26 +47,28 @@ to inspect, test, discuss, and extend.
 
 ## Project Status
 
-This is a good collaboration skeleton, not a polished public library.
+The library covers finite disks with exact rational coordinates. Working pieces:
 
-Working pieces include:
+- `KocikDisk`: exact disks, Euclidean conversion, tangency and Descartes
+  checks, inversion of a finite disk in a circle, and `resize`, `dilate` and
+  `translate`
+- `ApollonianPacking`: generation under a depth or curvature limit, batched
+  generation, a worker job API, in-place `dilate`, `translate` and `invert` of
+  a whole packing, and JSON save and restore
+- exact input rules: safe integers, rational strings and `Fraction`; inexact
+  numbers are rejected rather than approximated
+- tests for geometry, disk behavior, validation, exact storage, completion,
+  worker accounting, serialization and transformations, plus a check that the
+  built package loads as CommonJS, ESM and TypeScript
 
-- `KocikDisk`, a disk model with exact rational coordinates
-- Euclidean-to-Kocik and Kocik-to-Euclidean conversion helpers
-- exact inner product, tangency, perpendicularity, and Descartes checks
-- an `ApollonianPacking` graph object for generating disks from triangular faces
-- stores for disks, tangent edges, pending faces, and processed faces
-- a worker-style API shape for splitting face computation from graph merging
-- tests for geometry, disk behavior, validation, and packing generation
+Known unfinished areas:
 
-Known unfinished areas include:
-
-- Descartes generation currently supports finite disks only
-- some half-plane cases are intentionally not implemented yet
-- the graph generation order is still simple and may later use a priority queue
-- resumable/interrupted generation is planned but not built
-- visualization is not part of this package yet
-- the README and contribution workflow are just beginning
+- half-plane and point handling is incomplete, including inversions and
+  dilations whose result is a half-plane
+- faces are processed in simple queue order; a priority queue may come later
+- there is no limit on the size of exact values, and no runtime or memory
+  budget yet
+- visualization is not part of this package
 
 If you are joining the project, you do not need to understand all of the
 architecture on day one. Start by running tests, reading one folder at a time,
@@ -127,6 +129,13 @@ console.log(packing.edges);
 The seed above is also used in the tests. It is a good place to start because
 it is small enough to inspect by hand.
 
+A runnable version that imports the built package lives in `examples/`:
+
+```sh
+npm run build
+node examples/apollonian-window.mjs
+```
+
 ## Mental Model
 
 The most important idea is that there are two related layers:
@@ -147,8 +156,75 @@ console.log(a.isTangentTo(b));
 console.log(a.pointOfTangencyWith(b));
 ```
 
-`ApollonianPacking` stores compact numeric records so larger generated packings
-are lighter to hold in memory:
+`ApollonianPacking` stores a plain record for each disk instead of a
+`KocikDisk`. Its coordinates are exact rational strings, written as an integer
+or as numerator/denominator:
+
+```ts
+packing.disks[0];                  // { xDot: '0', yDot: '0', beta: '-1' }
+new KocikDisk(packing.disks[0]);   // back to an exact disk
+```
+
+Strings are used because they are exact at any size and pass through
+`JSON.stringify` and `postMessage` unchanged, which numbers and `Fraction`
+objects do not. `parseRational` and `formatRational` convert between these
+strings and `Fraction`. The same strings are accepted wherever a coordinate is
+expected, so `new KocikDisk({ xDot: '1/3', yDot: '0', beta: '2' })` is exact.
+
+## Exact Inputs
+
+Every coordinate, radius, offset, factor and curvature limit can be given in
+three ways:
+
+```ts
+import { Fraction, KocikDisk } from 'apollonian-disks';
+
+new KocikDisk({ xDot: 3, yDot: '1/10', beta: new Fraction(7, 2) });
+```
+
+- an integer `number`, as long as it is a safe integer (below 2^53 in size)
+- a rational string: an integer or numerator/denominator, such as `"-7/3"`
+- a `Fraction`
+
+Any other number is rejected with an error. `0.1` is a binary approximation
+rather than one tenth, and an integer beyond 2^53 may already have been
+rounded, so the library asks for the exact value instead of guessing it. Write
+`'1/10'`, not `0.1`.
+
+`Infinity` keeps its two special meanings: as `beta` it marks a point, and as a
+Euclidean radius it marks a half-plane.
+
+## Saving And Restoring
+
+Disks and packings both go through `JSON.stringify` and come back exactly:
+
+```ts
+const text = JSON.stringify(disk);          // {"xDot":"1/3","yDot":"0","beta":"2"}
+const again = KocikDisk.fromJSON(JSON.parse(text));
+
+const saved = JSON.stringify(packing);
+const restored = ApollonianPacking.fromJSON(JSON.parse(saved));
+restored.generateBatch({ faceLimit: 100 }); // carries on where it stopped
+```
+
+A saved packing holds its disks, edges, pending, deferred and processed faces
+and limit, under `version: 1`. `fromJSON` checks the structure (field types, exact
+coordinate strings, index ranges, duplicates) and throws on anything
+malformed. By default it does not re-verify the geometry: edges and faces are
+restored as written. For data from a source you do not control, pass
+`{ verify: true }`:
+
+```ts
+ApollonianPacking.fromJSON(JSON.parse(saved), { verify: true });
+```
+
+This checks that every edge and every face is a tangency and that every
+generated disk touches the face it came from, and throws otherwise. It does
+not prove the packing is complete or that no two disks overlap. It took about
+0.4 s for 13,124 disks, against 0.08 s without it. Coordinates must be rational strings; numbers are rejected because a
+number that has been through JSON may already be rounded.
+
+Generation can be run in bounded batches:
 
 ```ts
 const packing = new ApollonianPacking(seed, { maxDepth: 2 });
@@ -164,10 +240,109 @@ In other words:
 - use `KocikDisk` when you are thinking about one disk or a small group of disks
 - use `ApollonianPacking` when you are thinking about generation and graph shape
 
+The records a packing hands out (`disks`, `edges`, `pendingFaces`,
+`processedFaces`) are frozen. Each is filed under a key derived from its
+contents, so writing to one throws a `TypeError` instead of quietly breaking
+duplicate detection. The arrays themselves are copies and can be sorted or
+filtered freely.
+
+## Resizing And Scaling
+
+These are different operations with different names.
+
+`disk.resize(factor)` changes one disk in place. Its center stays put and its
+curvature is multiplied by the factor, so `resize(2)` halves the radius. It
+does not preserve tangency with other disks.
+
+`disk.dilate(factor, center?)` is where a disk lands when the whole plane is
+scaled about `center` (the origin by default): its center moves along the ray
+from `center`, and its radius is multiplied by the factor.
+
+`packing.dilate(factor, center?)` scales a whole packing by dilating every
+disk. Tangency is preserved, so edges, faces, depths and indexes stay as they
+were.
+
+```ts
+const disk = KocikDisk.fromEuclidean({ x: 3, y: 4, r: 2 });
+
+disk.resize(2);   // center (3, 4), radius 1
+disk.dilate(2);   // center (6, 8), radius 4
+
+packing.dilate(2);                          // about the origin
+packing.dilate('5/2', { x: 1, y: '-1/3' }); // about another point
+packing.translate('1/7', 2);                // moves every disk
+packing.invert(circle);                     // inverts every disk in a circle
+```
+
+Things to know about `packing.dilate`:
+
+- It changes the packing in place, replacing records one at a time, so it
+  does not build a second copy.
+- The order does not matter: scaling the seed first, part-way through
+  generation, or at the end gives the same packing.
+- A `maxCurvature` limit is not rescaled. After scaling up, disks that were
+  beyond the limit may now be within it, and the next `generate` call adds
+  them.
+- It throws while a worker job is in flight, because that job's result would
+  be in the old coordinates.
+- A negative factor is a scaling combined with a half-turn about the center:
+  `dilate(-1)` rotates everything by 180 degrees. Zero throws.
+- Half-planes are not supported.
+
+`resize` still takes positive factors only.
+
+## Inversion
+
+`disk.invert(circle)` inverts a finite disk in a circle, following Chapter 8 of
+Kocik's text. With `d` the distance from the circle's center to the disk's
+center, `r` the disk's radius and `R` the circle's radius, the image has
+
+```
+d' = d * R^2 / (d^2 - r^2)        r' = r * R^2 / (d^2 - r^2)
+```
+
+measured along the same ray from the circle's center.
+
+```ts
+const unit = new KocikDisk({ xDot: 0, yDot: 0, beta: 1 });
+const disk = new KocikDisk({ xDot: 2, yDot: 0, beta: 1 }); // center (2, 0), r = 1
+
+const image = disk.invert(unit);                           // center (2/3, 0), r = 1/3
+image.invert(unit);                                        // the original disk
+```
+
+The contract:
+
+- **It is an involution.** Inverting twice in the same circle returns the
+  original disk, orientation included.
+- **Tangency is preserved.** Tangent disks have tangent images.
+- **Orientation follows the sign of `d^2 - r^2`.** A disk that does not contain
+  the circle's center keeps its orientation. A disk that does contain it comes
+  back with the opposite sign of curvature: the disk of radius 3 centered at
+  (1, 0) inverts in the unit circle to curvature -8/3.
+- **A disk inverted in itself flips orientation.** The circle is unchanged but
+  inside and outside swap, so curvature 1 becomes curvature -1.
+- **Only the circle's position and radius matter.** Its orientation is ignored.
+- **A disk whose boundary passes through the circle's center is rejected.** Its
+  image is a half-plane, and half-plane orientation is not implemented, so
+  `invert` throws instead of guessing.
+- **A point inverts to a point.**
+- **The circle must be a finite disk.** A half-plane or a point throws.
+
+`packing.invert(circle)` inverts a whole packing in place. Edges, faces,
+depths and indexes stay as they were, because inversion preserves tangency.
+Inverting twice in the same circle restores the original records. As with
+`dilate`, the order does not matter for a depth limit, a `maxCurvature` limit
+is re-applied to the new curvatures on the next `generate` call, and it throws
+while a worker job is in flight. If any disk of the packing passes through the
+circle's center, it throws and changes nothing.
+
 ## Repository Map
 
 ```txt
 src/
+  fraction.ts          The exact rational type, re-exported from fraction.js
+
   disks/
     kocik-disk.ts      Core disk representation and disk operations
 
@@ -189,6 +364,17 @@ test/
   disks.test.ts        KocikDisk behavior
   geometry.test.ts     Descartes/tangency checks
   packing.test.ts      Graph generation behavior
+  boundaries.test.ts   Rejected input and exact square roots
+  stores.test.ts       Read-only records and processed faces
+  exactness.test.ts    Exact storage, identity and worker transport
+  serialization.test.ts  JSON round trips and rejected input
+  completion.test.ts   Batch termination and changing limits
+  worker.test.ts       Jobs, in-flight accounting and recovery
+  transform.test.ts    Resize, dilation, translation and packing inversion
+  inputs.test.ts       Which input values are accepted
+
+test-package/          Checks that load the built package by name
+examples/              Runnable scripts
 ```
 
 ## Terms Used In The Code
@@ -238,13 +424,78 @@ Useful methods:
 - `generateBatch({ faceLimit })` processes a bounded number of faces
 - `takeWorkerJob(faceLimit)` creates a portable face-computation job
 - `mergeWorkerResult(result)` merges computed candidates back into the graph
+- `requeueWorkerJob(job)` returns a failed or cancelled job to the queue
 - `proposeDisksForFace(face)` returns candidates without changing the graph
+- `has(disk)` says whether a disk with exactly those coordinates is in the packing
+- `dilate(factor, center?)` scales the whole packing in place
+- `translate(dx, dy)` moves the whole packing in place
+- `invert(circle)` inverts the whole packing in a circle, in place
+- `toJSON()` and `ApollonianPacking.fromJSON(value)` save and restore a packing
+
+A batch loop stops on `done`:
+
+```ts
+let stats;
+do {
+  stats = packing.generateBatch({ faceLimit: 100 });
+} while (!stats.done);
+```
+
+`done` means nothing is pending or in flight under the current limit. A face whose
+next disk would be beyond the limit is moved from `pendingFaces` to
+`deferredFaces` instead of being queued again. Calling `generate` or
+`generateBatch` with a different value of the same kind of limit (`maxDepth` or
+`maxCurvature`) puts the deferred faces back in the queue, so a finished
+packing can be extended later and ends up the same as one generated to the
+larger limit directly. A packing has one kind of limit, set in the constructor
+or in a call; mixing the two throws.
+
+Invalid input is rejected with an error before the graph changes: limits that
+are not positive, seeds that are not a clean tangent configuration (see below),
+worker results that name faces which do not exist, and any
+step that would need an irrational square root.
+
+Seed disks must be finite, must not overlap (they may touch or be apart), and
+each must belong to at least one set of three mutually tangent seed disks. A
+seed with a stray or overlapping disk throws, naming the disks.
+
+With `trackProcessedFaces: true`, `processedFaces` holds one
+`[i, j, k, child]` record per generated disk. A face can appear twice, once for
+each of its two Descartes completions.
+
+### Working With Jobs
+
+`takeWorkerJob` and `mergeWorkerResult` split the arithmetic from the graph
+update, so the arithmetic can run elsewhere. Jobs and results are plain data
+that survive `postMessage` and JSON.
+
+```ts
+const job = packing.takeWorkerJob(100);        // faces are now "in flight"
+const result = processPackingFaces(job);       // run this part in a worker
+const stats = packing.mergeWorkerResult(result);
+```
+
+- Faces in a job are counted in `inFlightFaces`, and `done` stays false until
+  every job has been merged or returned.
+- `requeueWorkerJob(job)` returns a job that failed or was cancelled to the
+  queue.
+- A result must carry the `jobId` of a job this packing handed out. Results
+  from another packing, from before a save was restored, or written by hand are
+  refused.
+- Results are trusted otherwise. `mergeWorkerResult` checks that each face names
+  three existing disks, but does not re-check that a candidate is tangent to them.
+- Merging the same result twice is harmless, and results may arrive in any
+  order.
+- Saving a packing writes its in-flight faces as pending, so a restored
+  packing computes them again.
+- If the computation throws inside `generate` or `generateBatch`, the faces it
+  was working on go back to the queue.
 
 ## Good First Contributions
 
 If you are new to the codebase, these are good places to help:
 
-- add small examples under an `examples/` folder
+- add more small examples under the `examples/` folder
 - improve README explanations or diagrams
 - add tests for edge cases that are already supported
 - document Kocik coordinate formulas with references
@@ -256,7 +507,6 @@ If you are new to the codebase, these are good places to help:
 More advanced contributions:
 
 - improve half-plane handling
-- make generation resumable
 - explore priority-based face processing
 - harden the worker API for browser or server execution
 - design graph queries over the generated packing
@@ -282,10 +532,16 @@ API.
 ## Current Package Scripts
 
 ```sh
-npm test          # run tests with Vitest
-npm run build    # build ESM, CommonJS, and type declarations with tsup
-npm run cov      # run coverage
+npm test               # run tests with Vitest
+npm run typecheck      # type-check sources and tests
+npm run build          # build ESM, CommonJS, and type declarations with tsup
+npm run test:package   # load the built package as CommonJS, ESM and TypeScript
+npm run cov            # run coverage
 ```
+
+`npm run test:package` needs a build first. It imports `apollonian-disks` by
+name, so it checks the files and `exports` map that would be published rather
+than the sources. Node 20 or newer is required.
 
 If a fresh checkout reports missing native Rollup/Rolldown optional
 dependencies, reinstall dependencies from the lockfile:

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { KocikDisk } from '../src/disks';
 import { ApollonianPacking, processPackingFaces } from '../src/packing';
+import type { KocikDiskData } from '../src/types';
 import {
   WINDOW_LEFT,
   WINDOW_LEFT_RIGHT_TOP_CONJUGATE,
@@ -21,7 +22,7 @@ function diskKey(disk: KocikDisk): string {
 
 function expectPackingContains(
   packing: ApollonianPacking,
-  expected: { xDot: Fraction | number; yDot: Fraction | number; beta: Fraction | number },
+  expected: KocikDiskData,
 ) {
   const expectedDisk = new KocikDisk(expected);
   const keys = new Set(packing.kocikDisks.map(diskKey));
@@ -36,12 +37,11 @@ describe('ApollonianPacking', () => {
     WINDOW_TOP,
   ];
 
-  it('stores compact numeric PackingDisk records rather than KocikDisk instances', () => {
+  it('stores exact rational-string PackingDisk records rather than KocikDisk instances', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
 
     expect(packing.disks[0]).not.toBeInstanceOf(KocikDisk);
-    expect(typeof packing.disks[0].xDot).toBe('number');
-    expect(packing.disks[0].beta).toBe(-1);
+    expect(packing.disks[0]).toEqual({ xDot: '0', yDot: '0', beta: '-1' });
   });
 
   it('discovers tangent edges and pending triangular faces from the seed disks', () => {
@@ -49,7 +49,7 @@ describe('ApollonianPacking', () => {
 
     expect(packing.edges).toHaveLength(6);
     expect(packing.pendingFaces).toHaveLength(4);
-    expect(packing.pendingFaceStore.length).toBe(4);
+    expect(packing.pendingFaces.length).toBe(4);
   });
 
   it('generates the first layer of Descartes disks from pending faces', () => {

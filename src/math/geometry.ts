@@ -1,4 +1,4 @@
-import Fraction from 'fraction.js';
+import { Fraction } from '../fraction';
 
 import { KocikDisk } from '../disks';
 import type { KocikDiskLike, PackingDisk } from '../types';

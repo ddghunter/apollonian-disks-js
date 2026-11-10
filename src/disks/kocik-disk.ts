@@ -1,5 +1,5 @@
 // src/disk.ts
-import Fraction from 'fraction.js';
+import { Fraction, formatRational } from '../fraction';
 
 import {
   DISK_PERPENDICULAR,
@@ -9,13 +9,16 @@ import {
 import type { 
   BetaLike,
   EuclideanDisk,
+  EuclideanDiskInput,
   KocikDiskData,
+  KocikDiskJSON,
   KocikDiskLike,
   PackingDisk,
   Point,
   Scalar,
+  ScalarInput,
 } from '../types';
-import { toFraction } from '../utils';
+import { toFraction, toScalar } from '../utils';
 import { 
   assertFinite, 
   assertNonNegative,
@@ -127,7 +130,14 @@ export class KocikDisk implements KocikDiskLike {
   public readonly orientation: 1 | -1
   public readonly depth?: number
 
-  constructor({ xDot, yDot, beta, orientation, depth }: KocikDiskData) {
+  constructor(data: KocikDiskData) {
+    const { orientation, depth } = data;
+
+    // Rational strings (the form packing records use) are parsed exactly.
+    const xDot = toScalar(data.xDot);
+    const yDot = toScalar(data.yDot);
+    const beta = data.beta === 'Infinity' ? Number.POSITIVE_INFINITY : toScalar(data.beta);
+
     assertFinite(xDot, 'KocikDisk center x-coordinate');
     assertFinite(yDot, 'KocikDisk center y-coordinate');
 
@@ -194,7 +204,7 @@ export class KocikDisk implements KocikDiskLike {
   // ----------------------------------------------------------------------
   // STATIC FACTORY METHOD
   // ----------------------------------------------------------------------
-  static fromEuclidean(disk: EuclideanDisk): KocikDisk {
+  static fromEuclidean(disk: EuclideanDiskInput): KocikDisk {
     /**
      * Factory method to create a KocikDisk from Euclidean disk parameters. 
      * This method handles the conversion from Euclidean coordinates and 
@@ -203,7 +213,9 @@ export class KocikDisk implements KocikDiskLike {
      * based on the sign of the radius. The `depth` property is preserved 
      * if provided, but it does not affect the geometry.
      */
-    const { x, y, r } = disk;
+    const x = toScalar(disk.x);
+    const y = toScalar(disk.y);
+    const r = toScalar(disk.r);
     let args: KocikDiskData;
 
     if (isZeroScalar(r)) {
@@ -423,10 +435,11 @@ export class KocikDisk implements KocikDiskLike {
      * half-planes, to ensure that disks with the same geometry produce the same key. 
      * For points, we use a special label for β to distinguish them from ordinary disks.
      */
-    const beta = this.isPoint ? 'point' : this.vectorBeta.valueOf();
+    // Exact strings, so distinct disks can never share a key through rounding.
+    const beta = this.isPoint ? 'point' : formatRational(this.vectorBeta);
     return [
-      this.xDot.valueOf(),
-      this.yDot.valueOf(),
+      formatRational(this.xDot),
+      formatRational(this.yDot),
       beta,
       this.orientation,
     ].join('|');
@@ -464,9 +477,9 @@ export class KocikDisk implements KocikDiskLike {
      * but it does not affect the geometry of the disk.
      */
     let result: PackingDisk = {
-      xDot: this.xDot.valueOf(),
-      yDot: this.yDot.valueOf(),
-      beta: this.isPoint ? Number.POSITIVE_INFINITY : this.vectorBeta.valueOf(),
+      xDot: formatRational(this.xDot),
+      yDot: formatRational(this.yDot),
+      beta: this.isPoint ? 'Infinity' : formatRational(this.vectorBeta),
     };
 
     if (this.isHalfPlane) {
@@ -484,33 +497,49 @@ export class KocikDisk implements KocikDiskLike {
     return result;
   }
 
-  toJSON(): KocikDiskData {
+  toJSON(): KocikDiskJSON {
     /**
-     * Serializes this KocikDisk to a JSON-compatible object. This method preserves 
-     * the geometric type of the disk (disk, half-plane, or point) and other relevant 
-     * properties.
+     * The JSON form of this disk: exact rational strings for xDot, yDot and
+     * β ("Infinity" for a point), `orientation` for a half-plane, and `depth`
+     * when set. `JSON.stringify(disk)` uses this, and `KocikDisk.fromJSON`
+     * reads it back without loss.
      */
-    let result: KocikDiskData = {
-      xDot: this.xDot,
-      yDot: this.yDot,
-      beta: new Fraction(0), // Placeholder, will be set properly below...
-    };
+    return this.toPackingDisk();
+  }
 
-    if (this.isHalfPlane) {
-      result.orientation = this.orientation;
-      // NOTE: We set beta to 0 for the placeholder, so it's correct here...
-    } else if (this.isPoint) {
-      result.beta = Number.POSITIVE_INFINITY;
-    } else {
-      // NOTE: We can safely assert non-null here because points 
-      // and half-planes are handled above...
-      result.beta = this.beta!;
+  static fromJSON(value: unknown): KocikDisk {
+    /**
+     * Rebuilds a disk from parsed JSON, checking its shape first. Coordinates
+     * must be rational strings; numbers are rejected because a number that
+     * has been through JSON may already have been rounded.
+     */
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      throw new Error('A serialized KocikDisk must be an object.');
     }
 
-    if (this.depth !== undefined) {
-      result.depth = this.depth;
+    const { xDot, yDot, beta, orientation, depth } = value as Record<string, unknown>;
+
+    for (const [name, field] of [['xDot', xDot], ['yDot', yDot], ['beta', beta]] as const) {
+      if (typeof field !== 'string') {
+        throw new Error(`Serialized KocikDisk field \`${name}\` must be a rational string.`);
+      }
     }
-    return result;
+
+    if (orientation !== undefined && orientation !== 1 && orientation !== -1) {
+      throw new Error('Serialized KocikDisk field `orientation` must be 1 or -1.');
+    }
+
+    if (depth !== undefined && (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 0)) {
+      throw new Error('Serialized KocikDisk field `depth` must be a non-negative integer.');
+    }
+
+    return new KocikDisk({
+      xDot: xDot as string,
+      yDot: yDot as string,
+      beta: beta as string,
+      orientation,
+      depth,
+    });
   }
 
   // ----------------------------------------------------------------------
@@ -556,6 +585,10 @@ export class KocikDisk implements KocikDiskLike {
      */
     let newBeta: Scalar;
 
+    if (!inversionCircle.isDisk) {
+      throw new Error('The inversion circle must be a finite disk.');
+    }
+
     // γ and the dotted coordinates must be measured from the center of the
     // inversion circle, so shift it to the origin first and shift back at the end.
     const shifted = this.translate(inversionCircle.x.neg(), inversionCircle.y.neg());
@@ -577,16 +610,72 @@ export class KocikDisk implements KocikDiskLike {
       xDot: shifted.xDot,
       yDot: shifted.yDot,
       beta: newBeta,
+      depth: this.depth,
     }).translate(inversionCircle.x, inversionCircle.y);
   }
 
-  scale(factor: Scalar): KocikDisk {
+  dilate(factor: ScalarInput, center: { x: ScalarInput; y: ScalarInput } = { x: 0, y: 0 }): KocikDisk {
     /**
-     * Scales the disk by a given factor. This is a geometric operation that changes the size of the disk
-     * while preserving its center and orientation. The scaling is applied to the xDot and yDot coordinates,
-     * and the beta is scaled accordingly to maintain the correct geometry.
+     * The image of this disk when the whole plane is scaled by `factor`
+     * about `center` (the origin by default): the disk's center moves along
+     * the ray from `center` and its radius is multiplied by `factor`.
+     *
+     * Applied to every disk of a configuration with the same factor and
+     * center, this preserves tangency. Compare `resize`, which changes one
+     * disk in place.
+     *
+     * Relative to `center`, xDot and yDot keep their size and take the sign
+     * of the factor, and β is divided by its absolute value. A negative
+     * factor is a scaling combined with a half-turn about `center`. The
+     * factor must not be zero. Half-planes are not supported.
      */
     const factorFrac = toFraction(factor);
+    if (factorFrac.equals(0)) {
+      throw new Error('Dilation factor must not be zero.');
+    }
+    const sign = factorFrac.compare(0) < 0 ? -1 : 1;
+    if (this.isHalfPlane) {
+      throw new Error('Dilation of a half-plane is not implemented yet.');
+    }
+
+    const cx = toFraction(center.x);
+    const cy = toFraction(center.y);
+    const shifted = this.translate(cx.neg(), cy.neg());
+
+    // A point has no radius; only its position scales.
+    const moved = this.isPoint
+      ? new KocikDisk({
+        xDot: shifted.xDot.mul(factorFrac),
+        yDot: shifted.yDot.mul(factorFrac),
+        beta: Number.POSITIVE_INFINITY,
+        depth: this.depth,
+      })
+      : new KocikDisk({
+        xDot: shifted.xDot.mul(sign),
+        yDot: shifted.yDot.mul(sign),
+        beta: shifted.vectorBeta.div(factorFrac.abs()),
+        depth: this.depth,
+      });
+
+    return moved.translate(cx, cy);
+  }
+
+  resize(factor: ScalarInput): KocikDisk {
+    /**
+     * Resizes this one disk in place: its center stays where it is and its
+     * curvature is multiplied by `factor`, so its radius is divided by it.
+     * `resize(2)` halves the radius.
+     *
+     * This is not a scaling of the plane and does not preserve tangency with
+     * other disks; use `dilate` for that. The factor must be positive.
+     *
+     * xDot, yDot and β are all multiplied by the factor.
+     */
+    const factorFrac = toFraction(factor);
+    if (factorFrac.compare(0) <= 0) {
+      throw new Error('Resize factor must be positive.');
+    }
+
     const newXDot = this.xDot.mul(factorFrac);
     const newYDot = this.yDot.mul(factorFrac);
     let newBeta: Scalar;
@@ -628,7 +717,7 @@ export class KocikDisk implements KocikDiskLike {
     return new KocikDisk(args);
   }
 
-  translate(dx: Scalar, dy: Scalar): KocikDisk {
+  translate(dx: ScalarInput, dy: ScalarInput): KocikDisk {
     /**
      * Translates the disk by a given offset (dx, dy). This is a geometric 
      * operation that moves the disk in the plane without changing its size 

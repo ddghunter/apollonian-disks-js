@@ -17,7 +17,6 @@ import {
   isNegativeBeta,
   isNonNegativeBeta,
   scalarEqual,
-  toFraction,
 } from '../src/utils';
 import { 
   WINDOW_MAIN, 
@@ -56,6 +55,15 @@ type EuclideanDiskTest = {
 // ------------------------------------------------------------------------
 // HELPER FUNCTIONS
 // ------------------------------------------------------------------------
+// Test-side conversion that, unlike the library's, accepts decimal numbers
+// so approximate expectations such as 0.4 can be written directly.
+const toFraction = (value: Scalar): Fraction =>
+  value instanceof Fraction ? value : new Fraction(value);
+
+// A random rational with three decimal places, as an exact Fraction.
+const randomRational = (min: number, max: number): Fraction =>
+  new Fraction(min + Math.floor(Math.random() * (max - min + 1)), 1000);
+
 function expectClose(a: Scalar, b: Scalar, eps = EPSILON) {
   const aIsFinite = isFiniteScalar(a);
   const bIsFinite = isFiniteScalar(b);
@@ -222,9 +230,9 @@ describe('KocikDisk basic checks', () => {
 
   it('satisfies the gamma identity for many random finite disks', () => {
     for (let i = 0; i < 100; i++) {
-      const x: number = (Math.random() - 0.5) * 10;
-      const y: number = (Math.random() - 0.5) * 10;
-      const r: number = Math.random() * 5 + 0.1;
+      const x = randomRational(-5000, 5000);
+      const y = randomRational(-5000, 5000);
+      const r = randomRational(100, 5100);
       const isOuter: boolean = Math.random() < 0.5;
       const sign: 1 | -1 = isOuter ? -1 : 1;
 
@@ -280,20 +288,20 @@ describe('KocikDisk basic checks', () => {
     expect(vector[3]).toEqual(k.tDot);
   });
 
-  it('serializes to KocikDiskData for beta != 0', () => {
+  it('serializes to rational strings for beta != 0', () => {
     const k = new KocikDisk({ xDot: 1, yDot: 2, beta: 3 });
     const json = k.toJSON();
-    expect(json.xDot).toEqual({ s: 1n, n: 1n, d: 1n });
-    expect(json.yDot).toEqual({ s: 1n, n: 2n, d: 1n });
-    expect(json.beta).toEqual({ s: 1n, n: 3n, d: 1n });
+    expect(json.xDot).toBe('1');
+    expect(json.yDot).toBe('2');
+    expect(json.beta).toBe('3');
   });
 
-  it('serializes to KocikDiskData for beta = 0', () => {
+  it('serializes to rational strings for beta = 0', () => {
     const k = new KocikDisk({ xDot: 1, yDot: 2, beta: 0, orientation: 1 });
     const json = k.toJSON();
-    expect(json.xDot).toEqual({ s: 1n, n: 1n, d: 1n });
-    expect(json.yDot).toEqual({ s: 1n, n: 2n, d: 1n });
-    expect(json.beta).toEqual({ s: 1n, n: 0n, d: 1n });
+    expect(json.xDot).toBe('1');
+    expect(json.yDot).toBe('2');
+    expect(json.beta).toBe('0');
     expect(json.orientation).toBe(1);
   });
 
@@ -312,8 +320,8 @@ describe('KocikDisk basic checks', () => {
 describe('KocikDisk conversions', () => {
   it('reconstructs Euclidean values from KocikDisk directly', () => {
     const disk: EuclideanDisk = {
-      x: 1.5,
-      y: -2.25,
+      x: new Fraction(3, 2),
+      y: new Fraction(-9, 4),
       r: -4,
     };
 
@@ -360,9 +368,9 @@ describe('KocikDisk conversions', () => {
       const isOuter: boolean = Math.random() < 0.5
       const sign: 1 | -1 = isOuter ? -1 : 1;
       const disk: EuclideanDisk = {
-        x: (Math.random() - 0.5) * 10,
-        y: (Math.random() - 0.5) * 10,
-        r: (Math.random() * 5 + 0.1) * sign,
+        x: randomRational(-5000, 5000),
+        y: randomRational(-5000, 5000),
+        r: randomRational(100, 5100).mul(sign),
       };
 
       const k = KocikDisk.fromEuclidean(disk);
@@ -468,9 +476,9 @@ describe('KocikDisk conversions', () => {
     });
     const json = k.toJSON();
 
-    expect(json.xDot).toEqual({ s: 1n, n: 1n, d: 1n });
-    expect(json.yDot).toEqual({ s: 1n, n: 2n, d: 1n });
-    expect(json.beta).toEqual({ s: 1n, n: 0n, d: 1n });
+    expect(json.xDot).toBe('1');
+    expect(json.yDot).toBe('2');
+    expect(json.beta).toBe('0');
     expect(json.orientation).toBe(-1);
   });
 
@@ -478,9 +486,9 @@ describe('KocikDisk conversions', () => {
     const k = new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth: 4 });
     const json = k.toJSON();
     
-    expect(json.xDot).toEqual({ s: 1n, n: 1n, d: 1n });
-    expect(json.yDot).toEqual({ s: 1n, n: 2n, d: 1n });
-    expect(json.beta).toEqual({ s: 1n, n: 3n, d: 1n });
+    expect(json.xDot).toBe('1');
+    expect(json.yDot).toBe('2');
+    expect(json.beta).toBe('3');
     expect(json.depth).toBe(4);
   });
 
@@ -824,7 +832,7 @@ describe('KocikDisk.invert', () => {
       beta: new Fraction(4),
     });
 
-    const inversionCircle = UNIT_DISK.scale(2);
+    const inversionCircle = UNIT_DISK.resize(2);
 
     const inverted = disk.invert(inversionCircle);
 
@@ -853,7 +861,7 @@ describe('KocikDisk.invert', () => {
       beta: new Fraction(4),
     });
 
-    const inversionCircle = UNIT_DISK.scale(2);
+    const inversionCircle = UNIT_DISK.resize(2);
 
     const inverted = disk.invert(inversionCircle);
 
@@ -1166,7 +1174,7 @@ describe('KocikDisk.invert (Kocik Chapter 8)', () => {
   });
 });
 
-describe('KocikDisk.scale', () => {
+describe('KocikDisk.resize', () => {
   it('scales an ordinary disk by a number', () => {
     const disk = KocikDisk.fromEuclidean({
       x: 2,
@@ -1175,7 +1183,7 @@ describe('KocikDisk.scale', () => {
       depth: 5,
     });
 
-    const scaled = disk.scale(2);
+    const scaled = disk.resize(2);
 
     expectEqual(scaled.xDot, disk.xDot.mul(2));
     expectEqual(scaled.yDot, disk.yDot.mul(2));
@@ -1195,7 +1203,7 @@ describe('KocikDisk.scale', () => {
     });
 
     const factor = new Fraction(3, 2);
-    const scaled = disk.scale(factor);
+    const scaled = disk.resize(factor);
 
     expectEqual(scaled.xDot, disk.xDot.mul(factor));
     expectEqual(scaled.yDot, disk.yDot.mul(factor));
@@ -1212,7 +1220,7 @@ describe('KocikDisk.scale', () => {
     };
 
     const disk = KocikDisk.fromEuclidean(originalEuclidean);
-    const scaled = disk.scale(2);
+    const scaled = disk.resize(2);
     const scaledEuclidean = scaled.toEuclideanDisk();
 
     expectClose(scaledEuclidean.x, originalEuclidean.x);
@@ -1229,7 +1237,7 @@ describe('KocikDisk.scale', () => {
       depth: 7,
     });
 
-    const scaled = halfPlane.scale(5);
+    const scaled = halfPlane.resize(5);
 
     expect(scaled.isHalfPlane).toBe(true);
     expect(scaled.isDisk).toBe(false);
@@ -1250,7 +1258,7 @@ describe('KocikDisk.scale', () => {
       depth: 9,
     });
 
-    const scaled = point.scale(new Fraction(4, 3));
+    const scaled = point.resize(new Fraction(4, 3));
 
     expect(scaled.isPoint).toBe(true);
     expect(scaled.isDisk).toBe(false);
@@ -1270,7 +1278,7 @@ describe('KocikDisk.scale', () => {
       r: -2,
     });
 
-    const scaled = disk.scale(3);
+    const scaled = disk.resize(3);
 
     expect(scaled.isOuter).toBe(true);
     expect(scaled.orientation).toBe(-1);
@@ -1598,7 +1606,7 @@ describe('KocikDisk geometric consistency', () => {
   });
 
   it('point inside disk has inner product > DISK_PERPENDICULAR', () => {
-    const point = new KocikDisk({ xDot: 0.5, yDot: 0.5, beta: Number.POSITIVE_INFINITY });
+    const point = new KocikDisk({ xDot: '1/2', yDot: '1/2', beta: Number.POSITIVE_INFINITY });
     const disk = new KocikDisk({ xDot: 1, yDot: 1, beta: 1 });
 
     expect(disk.innerProduct(point).valueOf()).toBeGreaterThan(DISK_PERPENDICULAR.valueOf());
