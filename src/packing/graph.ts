@@ -353,12 +353,6 @@ export class ApollonianPacking {
     }
 
     const inversionCircle = PackingDiskStore.toKocikDisk(circle);
-    // Every image is computed twice: once here, so a failure changes nothing.
-    // Caching the first pass would save time if inversion became a bottleneck.
-    for (let index = 0; index < this.#diskStore.length; index++) {
-      this.#diskStore.getKocikDisk(index).invert(inversionCircle);
-    }
-
     this.#diskStore.transformAll((disk) => disk.invert(inversionCircle));
     this.#deferredLimit = undefined;
   }
@@ -420,8 +414,11 @@ export class ApollonianPacking {
 
     // Check every face before merging anything, so a bad result cannot
     // leave the graph partly updated.
-    for (const { face } of result.proposals) {
+    // Candidates are parsed here for the same reason: a malformed or
+    // oversized value is refused before anything is merged.
+    for (const { face, candidates } of result.proposals) {
       this.#assertFace(face);
+      candidates.forEach(PackingDiskStore.toKocikDisk);
     }
 
     this.#reviveDeferredFaces(limits);

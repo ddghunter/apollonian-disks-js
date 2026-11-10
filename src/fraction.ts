@@ -20,9 +20,28 @@ export type Fraction = InstanceType<typeof FractionJs>;
  */
 export type RationalString = string;
 
+/**
+ * The longest rational string the library reads or writes, counting the
+ * sign, the slash and the denominator. Generation keeps values far below
+ * this; applying many transforms in a row is what reaches it.
+ */
+export const MAX_RATIONAL_LENGTH = 1024;
+
 const RATIONAL_PATTERN = /^(-?\d+)(?:\/(\d+))?$/;
 
+function assertWithinLimit(length: number): void {
+  if (length > MAX_RATIONAL_LENGTH) {
+    throw new Error(
+      `An exact value is ${length} characters long; the limit is ${MAX_RATIONAL_LENGTH}. `
+      + 'Values this long usually come from applying many transforms in a row.',
+    );
+  }
+}
+
 export function parseRational(text: string): Fraction {
+  // Checked first, so an oversized input is never converted to a BigInt.
+  assertWithinLimit(text.length);
+
   const match = RATIONAL_PATTERN.exec(text);
   const denominator = match?.[2] === undefined ? 1n : BigInt(match[2]);
 
@@ -38,5 +57,7 @@ export function parseRational(text: string): Fraction {
 /** The canonical form: lowest terms, sign on the numerator, no "/1". */
 export function formatRational(value: Fraction): RationalString {
   const numerator = value.s < 0n ? -value.n : value.n;
-  return value.d === 1n ? `${numerator}` : `${numerator}/${value.d}`;
+  const text = value.d === 1n ? `${numerator}` : `${numerator}/${value.d}`;
+  assertWithinLimit(text.length);
+  return text;
 }

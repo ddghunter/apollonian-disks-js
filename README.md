@@ -194,6 +194,24 @@ rounded, so the library asks for the exact value instead of guessing it. Write
 `Infinity` keeps its two special meanings: as `beta` it marks a point, and as a
 Euclidean radius it marks a half-plane.
 
+### The Size Limit On One Value
+
+No exact value may be longer than `MAX_RATIONAL_LENGTH` (1024) characters when
+written as a rational string, counting the sign, the slash and the
+denominator. A longer value is refused with an error, both when it is given as
+input (a seed, a saved packing, a worker result) and when the library would
+store it.
+
+Generation stays far below the limit: new disks keep the denominators of the
+seed, and numerators gain about one digit every two levels. Transforms are
+what reach it. Each `translate`, `dilate` or `invert` by a non-integer value
+makes every stored value longer, so a loop that applies a small transform on
+every frame grows without end. Keep the original packing and apply the
+accumulated transform to it instead.
+
+A `translate`, `dilate` or `invert` that would pass the limit throws and
+changes nothing.
+
 ## Saving And Restoring
 
 Disks and packings both go through `JSON.stringify` and come back exactly:

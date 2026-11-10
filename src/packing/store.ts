@@ -155,13 +155,21 @@ export class PackingDiskStore extends KeyedStore {
    * depth and parentFace. Records are replaced one at a time, so no second
    * copy of the store is built. The transform must send distinct disks to
    * distinct disks (any similarity of the plane does).
+   *
+   * Every image is computed twice: a first pass that stores nothing, so a
+   * transform that throws for any disk changes nothing. Caching that pass
+   * would save time, at the cost of a second copy of the store.
    */
   transformAll(transform: (disk: KocikDisk) => KocikDisk): void {
+    const imageOf = (previous: Readonly<PackingDisk>): PackingDisk =>
+      transform(new KocikDisk(previous)).toPackingDisk(previous.parentFace);
+
+    this.disks.forEach(imageOf);
     this.clearKeys();
 
     for (let index = 0; index < this.disks.length; index++) {
       const previous = this.disks[index];
-      const record = transform(new KocikDisk(previous)).toPackingDisk(previous.parentFace);
+      const record = imageOf(previous);
       if (previous.depth !== undefined) {
         record.depth = previous.depth;
       }
