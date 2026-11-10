@@ -1,11 +1,12 @@
 import Fraction from 'fraction.js';
 
-import type { KocikDisk } from '../disks';
+import { KocikDisk } from '../disks';
 import {
   arePackingDisksTangent,
   isPackingDescartesConfiguration,
 } from '../math';
 import type {
+  Scalar,
   ApollonianGenerateBatchOptions,
   ApollonianGenerateOptions,
   ApollonianGenerationStats,
@@ -37,6 +38,34 @@ interface GenerationLimits {
   maxCurvature?: Fraction;
 }
 
+function assertMaxDepth(maxDepth: number): void {
+  if (!Number.isInteger(maxDepth) || maxDepth <= 0) {
+    throw new Error('`maxDepth` must be a positive integer.');
+  }
+}
+
+function resolveMaxCurvature(value: Scalar): Fraction {
+  const message = '`maxCurvature` must be a finite number or Fraction that is at least 1.';
+
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new Error(message);
+  }
+
+  const maxCurvature = toFraction(value);
+  if (maxCurvature.compare(1) < 0) {
+    throw new Error(message);
+  }
+
+  return maxCurvature;
+}
+
+function assertFaceLimit(faceLimit: number): void {
+  const isPositiveInteger = Number.isInteger(faceLimit) && faceLimit > 0;
+  if (!isPositiveInteger && faceLimit !== Number.POSITIVE_INFINITY) {
+    throw new Error('`faceLimit` must be a positive integer or Infinity.');
+  }
+}
+
 export class ApollonianPacking {
   public readonly diskStore: PackingDiskStore;
   public readonly edgeStore: PackingEdgeStore | null;
@@ -58,18 +87,23 @@ export class ApollonianPacking {
       throw new Error('Only one of `maxCurvature` or `maxDepth` may be specified.');
     }
 
-    if (options.maxDepth !== undefined && options.maxDepth <= 0) {
-      throw new Error('`maxDepth` must be positive.');
+    if (options.maxDepth !== undefined) {
+      assertMaxDepth(options.maxDepth);
     }
 
     if (options.maxCurvature !== undefined) {
-      const maxCurvature = toFraction(options.maxCurvature);
-      if (maxCurvature.compare(1) < 0) {
-        throw new Error('`maxCurvature` must be at least 1.');
-      }
-      this.maxCurvature = maxCurvature;
+      this.maxCurvature = resolveMaxCurvature(options.maxCurvature);
     }
     this.maxDepth = options.maxDepth;
+
+    // Generation supports finite disks only, so reject other seeds here
+    // rather than part-way through a later `generate()` call.
+    initialDisks.forEach((disk, index) => {
+      const geometry = new KocikDisk(disk).geometry;
+      if (geometry !== 'disk') {
+        throw new Error(`Seed disk ${index} is a ${geometry}; only finite disks are supported.`);
+      }
+    });
 
     this.diskStore = new PackingDiskStore(initialDisks);
     this.edgeStore = options.trackEdges ?? true ? new PackingEdgeStore() : null;
@@ -78,6 +112,12 @@ export class ApollonianPacking {
 
     if (!options.skipChecks) {
       this.initializeGraph();
+
+      if (this.pendingFaceStore.length === 0) {
+        throw new Error(
+          'Seed disks contain no three mutually tangent disks, so nothing can be generated.',
+        );
+      }
     }
   }
 
@@ -189,9 +229,7 @@ export class ApollonianPacking {
   }
 
   takeWorkerJob(faceLimit = Number.POSITIVE_INFINITY): PackingWorkerJob {
-    if (Number.isNaN(faceLimit) || faceLimit <= 0) {
-      throw new Error('`faceLimit` must be positive.');
-    }
+    assertFaceLimit(faceLimit);
 
     const faces = this.pendingFaceStore.takeBatch(faceLimit);
     return {
@@ -203,10 +241,15 @@ export class ApollonianPacking {
     result: PackingWorkerResult,
     options: ApollonianGenerateOptions = {},
   ): ApollonianGenerationStats {
-    return this.mergeFaceProposals(
-      result.proposals,
-      this.resolveGenerationLimits(options),
-    );
+    const limits = this.resolveGenerationLimits(options);
+
+    // Check every face before merging anything, so a bad result cannot
+    // leave the graph partly updated.
+    for (const { face } of result.proposals) {
+      this.assertFace(face);
+    }
+
+    return this.mergeFaceProposals(result.proposals, limits);
   }
 
   proposeDisksForFace(face: PackingFace): PackingDisk[] {
@@ -262,18 +305,34 @@ export class ApollonianPacking {
 
     const maxDepth = options.maxDepth ?? this.maxDepth;
     const maxCurvature = options.maxCurvature !== undefined
-      ? toFraction(options.maxCurvature)
+      ? resolveMaxCurvature(options.maxCurvature)
       : this.maxCurvature;
 
     if (maxDepth === undefined && maxCurvature === undefined) {
       throw new Error('Generation requires either `maxDepth` or `maxCurvature`.');
     }
 
-    if (maxDepth !== undefined && maxDepth <= 0) {
-      throw new Error('`maxDepth` must be positive.');
+    if (maxDepth !== undefined) {
+      assertMaxDepth(maxDepth);
     }
 
     return { maxDepth, maxCurvature };
+  }
+
+  private assertFace(face: readonly number[]): void {
+    const isIndex = (value: number) =>
+      Number.isInteger(value) && value >= 0 && value < this.numDisks;
+
+    if (
+      !Array.isArray(face)
+      || face.length !== 3
+      || !face.every(isIndex)
+      || new Set(face).size !== 3
+    ) {
+      throw new Error(
+        `[${String(face)}] is not a valid face: expected three distinct disk indexes below ${this.numDisks}.`,
+      );
+    }
   }
 
   private mergeFaceProposals(

@@ -14,6 +14,10 @@ import { sqrtFraction } from './fraction';
 
 
 export function computeDescartesCandidates(disks: PackingDisk[]): PackingDisk[] {
+  if (disks.length !== 3) {
+    throw new Error(`Descartes generation requires exactly 3 disks, received ${disks.length}.`);
+  }
+
   const kocikDisks = disks.map((disk) => new KocikDisk(disk));
 
   for (const disk of kocikDisks) {

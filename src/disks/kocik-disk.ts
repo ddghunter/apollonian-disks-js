@@ -135,6 +135,11 @@ export class KocikDisk implements KocikDiskLike {
     // For ordinary disks, orientation is determined by the sign of β.
     // For half-planes, orientation must be explicitly specified. 
     // For points, we set β to `null` and orientation to `1` by convention.
+    // NaN is malformed input, not the infinite curvature of a point.
+    if (typeof beta === 'number' && Number.isNaN(beta)) {
+      throw new Error('KocikDisk curvature (beta) must not be NaN.');
+    }
+
     if (!isFiniteBeta(beta)) {
       this.beta = null; // Points are represented with `β = null` for infinite curvature
       this.orientation = 1; // Points are treated as positively oriented by convention

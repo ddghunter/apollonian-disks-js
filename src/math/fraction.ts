@@ -12,7 +12,11 @@ export function sqrtFraction(value: Fraction): Fraction {
     return new Fraction(value.s < 0 ? -numeratorRoot : numeratorRoot, denominatorRoot);
   }
 
-  return new Fraction(Math.sqrt(value.valueOf()));
+  // No floating-point fallback: an approximate root would be rejected later by
+  // the exact tangency checks, silently dropping geometry.
+  throw new Error(
+    `${value.toFraction()} has no exact rational square root; irrational values are not supported.`,
+  );
 }
 
 export function bigintSqrt(value: bigint): bigint {
