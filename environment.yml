@@ -1,0 +1,12 @@
+# A conda environment with the version of Node this project is tested on.
+#
+#   conda env create -f environment.yml
+#   conda activate apollonian-disks
+#
+# See docs/getting-started.md. You do not need conda to use this project;
+# any installation of Node 20 or newer works.
+name: apollonian-disks
+channels:
+  - conda-forge
+dependencies:
+  - nodejs=22

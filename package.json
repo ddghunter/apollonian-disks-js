@@ -17,7 +17,7 @@
       }
     }
   },
-  "files": ["dist", "README.md", "LICENSE", "CONTRIBUTING.md"],
+  "files": ["dist", "README.md", "LICENSE", "CONTRIBUTING.md", "docs/guide.md", "docs/getting-started.md"],
   "sideEffects": false,
   "engines": {
     "node": ">=20"
