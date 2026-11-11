@@ -79,16 +79,28 @@ describe('in-flight accounting', () => {
     expect(sortedDisks(viaJobs)).toEqual(sortedDisks(direct));
   });
 
-  it('treats a result delivered twice as duplicates', () => {
+  it('refuses a result delivered twice, because merging it ended the job', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
     const result = processPackingFaces(packing.takeWorkerJob());
 
     packing.mergeWorkerResult(result);
     const before = JSON.stringify(packing);
-    const again = packing.mergeWorkerResult(result);
 
-    expect(again).toMatchObject({ addedDisks: 0, duplicateDisks: 8, inFlightFaces: 0 });
+    expect(() => packing.mergeWorkerResult(result)).toThrow('does not come from an active job');
     expect(JSON.stringify(packing)).toBe(before);
+  });
+
+  it('keeps a job active until all of its faces are merged or put back', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const job = packing.takeWorkerJob();
+    const result = processPackingFaces(job);
+    const firstHalf = { jobId: result.jobId, proposals: result.proposals.slice(0, 2) };
+    const secondHalf = { jobId: result.jobId, proposals: result.proposals.slice(2) };
+
+    expect(packing.mergeWorkerResult(firstHalf).inFlightFaces).toBe(2);
+    expect(() => packing.mergeWorkerResult(firstHalf)).toThrow('is not an unmerged face of its job');
+    expect(packing.mergeWorkerResult(secondHalf).inFlightFaces).toBe(0);
+    expect(packing.numDisks).toBe(8);
   });
 });
 
@@ -118,13 +130,36 @@ describe('requeueWorkerJob', () => {
     expect(JSON.stringify(packing)).toBe(before);
   });
 
-  it('rejects a job naming a face that does not exist', () => {
+  it('goes by the job id and its own record, not by the faces passed in', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
     const job = packing.takeWorkerJob(1);
-    const bad: PackingWorkerJob = { jobId: job.jobId, faces: [{ ...job.faces[0], face: [0, 1, 99] }] };
+    const altered: PackingWorkerJob = { jobId: job.jobId, faces: [{ ...job.faces[0], face: [0, 1, 99] }] };
 
-    expect(() => packing.requeueWorkerJob(bad)).toThrow('is not a valid face');
-    expect(packing.inFlightFaces).toHaveLength(1);
+    expect(packing.requeueWorkerJob(altered)).toBe(1);
+    expect(packing.inFlightFaces).toHaveLength(0);
+    expect(packing.pendingFaces).toHaveLength(4);
+  });
+
+  it('puts back only what is left of a partly merged job', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const job = packing.takeWorkerJob();
+    const result = processPackingFaces(job);
+    packing.mergeWorkerResult({ jobId: result.jobId, proposals: result.proposals.slice(0, 1) });
+
+    expect(packing.requeueWorkerJob(job)).toBe(3);
+    expect(packing.inFlightFaces).toHaveLength(0);
+  });
+
+  it('does not touch a newer job that holds the same faces', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const old = packing.takeWorkerJob();
+    packing.requeueWorkerJob(old);
+    const replacement = packing.takeWorkerJob();
+
+    expect(packing.requeueWorkerJob(old)).toBe(0);
+    expect(packing.inFlightFaces).toHaveLength(4);
+    expect(packing.mergeWorkerResult(processPackingFaces(replacement)).inFlightFaces).toBe(0);
+    expect(packing.numDisks).toBe(8);
   });
 });
 
@@ -178,7 +213,7 @@ describe('saving with work in flight', () => {
 });
 
 describe('provenance of results', () => {
-  const refusal = 'does not come from a job issued by this packing';
+  const refusal = 'does not come from an active job';
 
   it('refuses a result from another packing and leaves the graph unchanged', () => {
     const source = new ApollonianPacking(windowSeed, { maxDepth: 1 });
@@ -207,6 +242,44 @@ describe('provenance of results', () => {
         proposals: [{ face: [1, 2, 3], candidates: [{ xDot: '50', yDot: '50', beta: '9', depth: 1 }] }],
       } as unknown as PackingWorkerResult),
     ).toThrow(refusal);
+  });
+
+  it('refuses the result of a job that was put back', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const job = packing.takeWorkerJob();
+    const result = processPackingFaces(job);
+    packing.requeueWorkerJob(job);
+    const before = JSON.stringify(packing);
+
+    expect(() => packing.mergeWorkerResult(result)).toThrow(refusal);
+    expect(JSON.stringify(packing)).toBe(before);
+  });
+
+  it('refuses a result computed before the packing was transformed', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 2 });
+    const job = packing.takeWorkerJob();
+    const stale = processPackingFaces(job); // in the old coordinates
+    packing.requeueWorkerJob(job);
+    packing.translate(5, 0);
+
+    expect(() => packing.mergeWorkerResult(stale)).toThrow(refusal);
+    expect(packing.numDisks).toBe(4);
+
+    packing.generate();
+    const disks = packing.kocikDisks;
+    expect(packing.edges.every(([i, j]) => disks[i].isTangentTo(disks[j]))).toBe(true);
+  });
+
+  it('refuses a result that names a face belonging to another job', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const first = packing.takeWorkerJob(1);
+    const second = packing.takeWorkerJob();
+    const mixed = { jobId: first.jobId, proposals: processPackingFaces(second).proposals };
+    const before = JSON.stringify(packing);
+
+    expect(() => packing.mergeWorkerResult(mixed)).toThrow('is not an unmerged face of its job');
+    expect(JSON.stringify(packing)).toBe(before);
+    expect(packing.inFlightFaces).toHaveLength(4);
   });
 
   it('accepts candidate geometry without re-checking tangency', () => {

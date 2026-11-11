@@ -101,9 +101,11 @@ export class ApollonianPacking {
 
   // Faces handed out by `takeWorkerJob` and not yet merged or requeued.
   readonly #inFlight = new Map<string, PackingFace>();
-  // Ids of every job this instance issued, kept for its lifetime. Not saved,
-  // so a restored packing refuses results from before the save.
-  readonly #issuedJobs = new Set<string>();
+  // Jobs handed out by `takeWorkerJob` that still own faces, with the keys
+  // of the faces each one owns. A job leaves when its last face is merged or
+  // put back, so a late or repeated result finds no job and is refused. Not
+  // saved, so a restored packing refuses results from before the save.
+  readonly #activeJobs = new Map<string, Set<string>>();
   // The limit the deferred faces were measured against.
   #deferredLimit?: string;
   #maxCurvature?: Fraction;
@@ -326,11 +328,15 @@ export class ApollonianPacking {
     assertFaceLimit(faceLimit);
 
     const faces = this.#pendingFaceStore.takeBatch(faceLimit);
+    const job = this.#issueJob(faces);
     for (const face of faces) {
       this.#inFlight.set(packingFaceKey(face), face);
     }
+    // A job with no faces is registered too, so its empty result merges
+    // like any other and ends it.
+    this.#activeJobs.set(job.jobId, new Set(faces.map(packingFaceKey)));
 
-    return this.#issueJob(faces);
+    return job;
   }
 
   /**
@@ -406,31 +412,41 @@ export class ApollonianPacking {
   }
 
   /**
-   * Puts the faces of a job back in the queue, for a job that failed, was
-   * cancelled or will never be merged. Faces that are no longer in flight
-   * (already merged or already requeued) are ignored. Returns how many faces
-   * went back.
+   * Puts a job's faces back in the queue, for a job that failed, was
+   * cancelled or will never be merged, and ends the job: a result that
+   * arrives for it later is refused. Only the job's id is used; the faces
+   * put back are the ones this packing recorded for it and has not merged.
+   * A job that is already finished or was already put back is ignored.
+   * Returns how many faces went back.
    */
   requeueWorkerJob(job: PackingWorkerJob): number {
-    let requeued = 0;
-
-    for (const { face } of job.faces) {
-      this.#assertFace(face);
-      if (this.#inFlight.delete(packingFaceKey(canonicalFace(face[0], face[1], face[2])))) {
-        this.#pendingFaceStore.add(...face);
-        requeued++;
-      }
+    const owned = this.#activeJobs.get(job.jobId);
+    if (owned === undefined) {
+      return 0;
     }
 
-    return requeued;
+    for (const key of owned) {
+      const face = this.#inFlight.get(key)!;
+      this.#inFlight.delete(key);
+      this.#pendingFaceStore.add(...face);
+    }
+    this.#activeJobs.delete(job.jobId);
+
+    return owned.size;
   }
 
   /**
    * Merges computed candidates into the graph. Results are trusted: each
    * face must name three existing disks, but a candidate is not re-checked
    * for tangency to them. Only pass results produced by
-   * `processPackingFaces` from a job this packing handed out. Merging the
-   * same result twice is harmless, because its disks are then duplicates.
+   * `processPackingFaces` from a job this packing handed out.
+   *
+   * A result is refused unless its job is still active and every face in it
+   * is one that job still owns. That rules out results from another packing,
+   * a result delivered twice, and a result for a job that was put back. A
+   * packing cannot be transformed while a job is active, so it also rules
+   * out results computed in coordinates the packing no longer has. A result
+   * may cover only some of a job's faces; the rest stay in flight.
    */
   mergeWorkerResult(
     result: PackingWorkerResult,
@@ -438,9 +454,11 @@ export class ApollonianPacking {
   ): ApollonianGenerationStats {
     const limits = this.#resolveGenerationLimits(options);
 
-    if (!this.#issuedJobs.has(result.jobId)) {
+    const owned = this.#activeJobs.get(result.jobId);
+    if (owned === undefined) {
       throw new Error(
-        'Worker result does not come from a job issued by this packing; results from other packings, or from before a save was restored, are refused.',
+        'Worker result does not come from an active job of this packing. A result is refused if it is from '
+        + 'another packing, from before a save was restored, or for a job that was already merged or put back.',
       );
     }
 
@@ -448,9 +466,24 @@ export class ApollonianPacking {
     // leave the graph partly updated.
     // Candidates are parsed here for the same reason: a malformed or
     // oversized value is refused before anything is merged.
+    const merging = new Set<string>();
     for (const { face, candidates } of result.proposals) {
       this.#assertFace(face);
+      const key = packingFaceKey(canonicalFace(face[0], face[1], face[2]));
+      if (!owned.has(key) || merging.has(key)) {
+        throw new Error(`Worker result face [${String(face)}] is not an unmerged face of its job.`);
+      }
+      merging.add(key);
       candidates.forEach(PackingDiskStore.toKocikDisk);
+    }
+
+    // From here every face of the result leaves the job: it is merged, or
+    // put back in the queue if the disk ceiling stops the merge.
+    for (const key of merging) {
+      owned.delete(key);
+    }
+    if (owned.size === 0) {
+      this.#activeJobs.delete(result.jobId);
     }
 
     this.#reviveDeferredFaces(limits);
@@ -840,11 +873,8 @@ export class ApollonianPacking {
   }
 
   #issueJob(faces: PackingFace[]): PackingWorkerJob {
-    const jobId = globalThis.crypto.randomUUID();
-    this.#issuedJobs.add(jobId);
-
     return {
-      jobId,
+      jobId: globalThis.crypto.randomUUID(),
       faces: faces.map((face) => this.#createFaceJob(face)),
     };
   }
