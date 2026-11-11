@@ -113,6 +113,11 @@ export interface PackingWorkerResult {
 export interface ApollonianPackingOptions {
   maxCurvature?: ScalarInput;
   maxDepth?: number;
+  /**
+   * The most disks generation may leave in the packing: a positive integer
+   * or Infinity. Defaults to `DEFAULT_MAX_DISKS`. Not saved by `toJSON`.
+   */
+  maxDisks?: number;
   trackEdges?: boolean;
   trackProcessedFaces?: boolean;
 }
@@ -144,6 +149,8 @@ export interface ApollonianPackingJSON {
 export interface ApollonianGenerateOptions {
   maxCurvature?: ScalarInput;
   maxDepth?: number;
+  /** Overrides the packing's `maxDisks` for this call. */
+  maxDisks?: number;
 }
 
 export interface ApollonianGenerateBatchOptions extends ApollonianGenerateOptions {

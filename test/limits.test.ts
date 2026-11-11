@@ -1,13 +1,20 @@
 /**
+ * Two limits keep a packing from growing without bound.
+ *
  * No exact value may be longer than MAX_RATIONAL_LENGTH characters when
  * written as a rational string. The limit is checked where values are parsed
  * and where they are written, and an operation that would break it changes
  * nothing.
+ *
+ * Generation may not take a packing past `maxDisks` disks. Reaching the
+ * ceiling throws, and the packing stays valid so generation can continue
+ * under a higher ceiling.
  */
 import { describe, expect, it } from 'vitest';
 
 import {
   ApollonianPacking,
+  DEFAULT_MAX_DISKS,
   Fraction,
   MAX_RATIONAL_LENGTH,
   formatRational,
@@ -24,6 +31,15 @@ const powerOfTen = (exponent: number) => `1${'0'.repeat(exponent)}`;
 const tiny = `1/${powerOfTen(600)}`;
 const sortedKeys = (packing: ApollonianPacking) =>
   packing.kocikDisks.map((disk) => disk.packingDiskKey).sort();
+const sortedDisks = (packing: ApollonianPacking) =>
+  packing.disks.map((disk) => [disk.xDot, disk.yDot, disk.beta, disk.depth].join(' ')).sort();
+const AT_CEILING = /limit of 10 disks/;
+// The window has 8 disks at depth 1, 20 at depth 2 and 56 at depth 3.
+const depthThree = () => {
+  const packing = new ApollonianPacking(windowSeed, { maxDisks: Infinity });
+  packing.generate({ maxDepth: 3 });
+  return packing;
+};
 
 describe('the limit on one exact value', () => {
   it('is 1024 characters', () => {
@@ -130,5 +146,177 @@ describe('generation that would pass the limit', () => {
     expect(packing.numDisks).toBe(4);
     expect(packing.pendingFaces).toHaveLength(4);
     expect(packing.inFlightFaces).toHaveLength(0);
+  });
+});
+
+describe('the ceiling on the number of disks', () => {
+  it('is 200,000 unless the packing is given another', () => {
+    expect(DEFAULT_MAX_DISKS).toBe(200_000);
+  });
+
+  it('stops generate with an error and leaves a valid packing', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDisks: 10 });
+
+    expect(() => packing.generate({ maxDepth: 3 })).toThrow(AT_CEILING);
+    expect(packing.numDisks).toBe(10);
+    expect(packing.inFlightFaces).toHaveLength(0);
+    expect(packing.pendingFaces.length).toBeGreaterThan(0);
+    expect(() => ApollonianPacking.fromJSON(packing.toJSON(), { verify: true })).not.toThrow();
+  });
+
+  it('loses no work: generation continues under a higher ceiling', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDisks: 10 });
+    expect(() => packing.generate({ maxDepth: 3 })).toThrow(AT_CEILING);
+
+    packing.generate({ maxDepth: 3, maxDisks: Infinity });
+
+    expect(sortedDisks(packing)).toEqual(sortedDisks(depthThree()));
+  });
+
+  it('is not an error to finish exactly at the ceiling', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDisks: 8 });
+
+    packing.generate({ maxDepth: 1 });
+
+    expect(packing.numDisks).toBe(8);
+  });
+
+  it('stops generateBatch the same way', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 3, maxDisks: 10 });
+    packing.generateBatch();
+
+    expect(() => packing.generateBatch()).toThrow(AT_CEILING);
+    expect(packing.numDisks).toBe(10);
+    expect(packing.inFlightFaces).toHaveLength(0);
+
+    while (!packing.generateBatch({ maxDisks: 100 }).done) {
+      // Keep going until every face has been processed.
+    }
+    expect(sortedDisks(packing)).toEqual(sortedDisks(depthThree()));
+  });
+
+  it('stops mergeWorkerResult and puts the unmerged faces back in the queue', () => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 3, maxDisks: 10 });
+    packing.generateBatch();
+    const result = processPackingFaces(packing.takeWorkerJob());
+
+    expect(() => packing.mergeWorkerResult(result)).toThrow(AT_CEILING);
+    expect(packing.numDisks).toBe(10);
+    expect(packing.inFlightFaces).toHaveLength(0);
+
+    packing.generate({ maxDisks: Infinity });
+    expect(sortedDisks(packing)).toEqual(sortedDisks(depthThree()));
+  });
+
+  it('refuses more seed disks than the ceiling', () => {
+    expect(() => new ApollonianPacking(windowSeed, { maxDisks: 3 }))
+      .toThrow(/4 seed disks is more than the limit of 3/);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('rejects a ceiling of %s', (maxDisks) => {
+    const message = /`maxDisks` must be a positive integer or Infinity/;
+
+    expect(() => new ApollonianPacking(windowSeed, { maxDisks })).toThrow(message);
+    expect(() => new ApollonianPacking(windowSeed).generate({ maxDepth: 1, maxDisks })).toThrow(message);
+    expect(() => ApollonianPacking.fromJSON(new ApollonianPacking(windowSeed).toJSON(), { maxDisks }))
+      .toThrow(message);
+  });
+});
+
+describe('restoring a packing larger than the ceiling', () => {
+  const edgeKeys = (packing: ApollonianPacking) => packing.edges.map((edge) => edge.join(':')).sort();
+  const saved = (options: { maxDepth?: number; maxCurvature?: number }) => {
+    const source = new ApollonianPacking(windowSeed, {
+      ...options,
+      maxDisks: Infinity,
+      trackProcessedFaces: true,
+    });
+    source.generate();
+    return source;
+  };
+
+  it('is refused, because the ceiling is not saved with the packing', () => {
+    const source = saved({ maxDepth: 2 });
+
+    expect(source.toJSON()).not.toHaveProperty('maxDisks');
+    expect(() => ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 10 }))
+      .toThrow(/has 20 disks, more than the limit of 10/);
+    expect(ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 20 }).numDisks).toBe(20);
+  });
+
+  it('loads the first disks when asked to truncate', () => {
+    const source = saved({ maxDepth: 3 });
+
+    const restored = ApollonianPacking.fromJSON(source.toJSON(), {
+      maxDisks: 20,
+      truncate: true,
+      verify: true,
+    });
+
+    expect(restored.disks).toEqual(source.disks.slice(0, 20));
+    expect(restored.edges.every(([i, j]) => i < 20 && j < 20)).toBe(true);
+    expect(restored.processedFaces.every((record) => record.every((index) => index < 20))).toBe(true);
+    expect(restored.pendingFaces.length).toBeGreaterThan(0);
+  });
+
+  // Cutting anywhere, including in the middle of a level, must leave every
+  // face of a dropped disk pending, so regenerating gives the packing back.
+  it.each([4, 5, 10, 20, 33, 55])('keeps a depth-limited packing resumable when cut to %i disks', (maxDisks) => {
+    const source = saved({ maxDepth: 3 });
+    const restored = ApollonianPacking.fromJSON(source.toJSON(), { maxDisks, truncate: true });
+    expect(restored.numDisks).toBe(maxDisks);
+
+    restored.generate({ maxDisks: Infinity });
+
+    expect(sortedDisks(restored)).toEqual(sortedDisks(source));
+    expect(edgeKeys(restored)).toHaveLength(source.edges.length);
+    expect(restored.processedFaces).toHaveLength(source.processedFaces.length);
+    expect(restored.deferredFaces).toHaveLength(source.deferredFaces.length);
+  });
+
+  // Under a curvature limit one face can have a kept child and a deferred
+  // one, so a face may need to move from deferred back to pending.
+  it.each([4, 7, 15, 40])('keeps a curvature-limited packing resumable when cut to %i disks', (maxDisks) => {
+    const source = saved({ maxCurvature: 60 });
+    expect(source.numDisks).toBeGreaterThan(40);
+    const restored = ApollonianPacking.fromJSON(source.toJSON(), { maxDisks, truncate: true });
+    expect(restored.numDisks).toBe(maxDisks);
+
+    restored.generate({ maxDisks: Infinity });
+
+    expect(sortedDisks(restored)).toEqual(sortedDisks(source));
+    expect(edgeKeys(restored)).toHaveLength(source.edges.length);
+    expect(restored.deferredFaces).toHaveLength(source.deferredFaces.length);
+  });
+
+  it('reopens a face that is deferred but also produced a disk that was left out', () => {
+    // From three seeds the first face has two new disks: the outer disk,
+    // which is added, and one of curvature 15, which is beyond the limit.
+    const source = new ApollonianPacking([WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP], { maxCurvature: 10 });
+    source.generate();
+    expect(source.deferredFaces).toContainEqual([0, 1, 2]);
+
+    const restored = ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 3, truncate: true });
+    expect(restored.pendingFaces).toEqual([[0, 1, 2]]);
+    expect(restored.deferredFaces).toEqual([]);
+
+    restored.generate({ maxDisks: Infinity });
+    expect(sortedDisks(restored)).toEqual(sortedDisks(source));
+    expect(restored.deferredFaces).toHaveLength(source.deferredFaces.length);
+  });
+
+  it('changes nothing when the packing is already within the ceiling', () => {
+    const source = saved({ maxDepth: 2 });
+
+    const restored = ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 100, truncate: true });
+
+    expect(restored.toJSON()).toEqual(source.toJSON());
+  });
+
+  it('will not cut into the seed disks', () => {
+    const source = saved({ maxDepth: 2 });
+
+    expect(() => ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 3, truncate: true }))
+      .toThrow(/seed disk/);
   });
 });

@@ -1,4 +1,4 @@
-export { ApollonianPacking } from './graph';
+export { ApollonianPacking, DEFAULT_MAX_DISKS } from './graph';
 export {
   PackingDiskStore,
   PackingEdgeStore,

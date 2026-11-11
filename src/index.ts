@@ -1,7 +1,7 @@
 export { KocikDisk } from './disks';
 export { Fraction, MAX_RATIONAL_LENGTH, formatRational, parseRational } from './fraction';
 export type { RationalString } from './fraction';
-export { ApollonianPacking, processPackingFaces } from './packing';
+export { ApollonianPacking, DEFAULT_MAX_DISKS, processPackingFaces } from './packing';
 export {
   bigintSqrt,
   complexAdd,

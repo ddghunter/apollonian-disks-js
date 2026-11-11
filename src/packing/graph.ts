@@ -39,6 +39,21 @@ import {
 interface GenerationLimits {
   maxDepth?: number;
   maxCurvature?: Fraction;
+  maxDisks: number;
+}
+
+/**
+ * The ceiling on disk count when a packing is not given one. A disk costs
+ * roughly 1 KB of memory and 0.1 ms to generate, so this is about 200 MB and
+ * 20 seconds.
+ */
+export const DEFAULT_MAX_DISKS = 200_000;
+
+function assertMaxDisks(maxDisks: number): void {
+  const isPositiveInteger = Number.isInteger(maxDisks) && maxDisks > 0;
+  if (!isPositiveInteger && maxDisks !== Number.POSITIVE_INFINITY) {
+    throw new Error('`maxDisks` must be a positive integer or Infinity.');
+  }
 }
 
 function assertMaxDepth(maxDepth: number): void {
@@ -93,6 +108,7 @@ export class ApollonianPacking {
   #deferredLimit?: string;
   #maxCurvature?: Fraction;
   #maxDepth?: number;
+  readonly #maxDisks: number;
 
   constructor(
     initialDisks: KocikDiskData[],
@@ -114,6 +130,13 @@ export class ApollonianPacking {
       this.#maxCurvature = resolveMaxCurvature(options.maxCurvature);
     }
     this.#maxDepth = options.maxDepth;
+    this.#maxDisks = options.maxDisks ?? DEFAULT_MAX_DISKS;
+    assertMaxDisks(this.#maxDisks);
+    if (initialDisks.length > this.#maxDisks) {
+      throw new Error(
+        `${initialDisks.length} seed disks is more than the limit of ${this.#maxDisks} disks (\`maxDisks\`).`,
+      );
+    }
 
     // Generation supports finite disks only, so reject other seeds here
     // rather than part-way through a later `generate()` call.
@@ -250,7 +273,16 @@ export class ApollonianPacking {
         throw error;
       }
 
-      this.#mergeFaceProposals(workerResult.proposals, limits, nextFaces);
+      try {
+        this.#mergeFaceProposals(workerResult.proposals, limits, nextFaces);
+      } catch (error) {
+        // The merge put back what it did not reach; keep the faces of the
+        // disks it did add, so generation can continue from here.
+        for (const face of nextFaces.all) {
+          this.#pendingFaceStore.add(...face);
+        }
+        throw error;
+      }
 
       batch = nextFaces.popBatch();
     }
@@ -463,7 +495,10 @@ export class ApollonianPacking {
     return state;
   }
 
-  static fromJSON(value: unknown, options: { verify?: boolean } = {}): ApollonianPacking {
+  static fromJSON(
+    value: unknown,
+    options: { verify?: boolean; maxDisks?: number; truncate?: boolean } = {},
+  ): ApollonianPacking {
     /**
      * Rebuilds a packing from parsed `toJSON` output so generation can carry
      * on where it stopped. The structure is checked (field types, exact
@@ -474,6 +509,16 @@ export class ApollonianPacking {
      * checks that every edge and face is a tangency and that every generated
      * disk touches the face it came from, and throws otherwise. It does not
      * prove the packing is complete or free of overlaps.
+     *
+     * `maxDisks` is not part of the saved state, because it describes the
+     * machine doing the work, not the packing. Pass it here to set it. A
+     * saved packing with more disks than that is refused, unless
+     * `truncate: true` is passed: then only the first `maxDisks` disks are
+     * loaded. Disks are saved in the order they were generated, so those are
+     * the earliest ones, and the faces of the disks left out go back to
+     * pending, so the result is a valid packing that can be generated
+     * further. The caller has already parsed the whole file by this point;
+     * truncating saves the memory of the packing, not of the parse.
      */
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       throw new Error('A serialized ApollonianPacking must be an object.');
@@ -497,7 +542,64 @@ export class ApollonianPacking {
       return field;
     };
 
-    const disks = list('disks')!.map((entry, index) => {
+    const maxDisks = options.maxDisks ?? DEFAULT_MAX_DISKS;
+    assertMaxDisks(maxDisks);
+
+    let savedDisks = list('disks')!;
+    let edges = list('edges', true);
+    let pendingFaces = list('pendingFaces')!;
+    let deferredFaces = list('deferredFaces')!;
+    let processedFaces = list('processedFaces', true);
+
+    if (savedDisks.length > maxDisks) {
+      if (!options.truncate) {
+        throw new Error(
+          `The saved packing has ${savedDisks.length} disks, more than the limit of ${maxDisks} (\`maxDisks\`). `
+          + 'Pass a higher `maxDisks`, or `truncate: true` to load only the first disks.',
+        );
+      }
+
+      // Records that name a disk being left out are dropped. Anything
+      // malformed is kept, so the checks below still reject it.
+      const kept = (entry: unknown) =>
+        !Array.isArray(entry) || entry.every((item) => typeof item !== 'number' || item < maxDisks);
+      const faceKey = (entry: unknown) =>
+        (Array.isArray(entry) && entry.length === 3 ? packingFaceKey(canonicalFace(entry[0], entry[1], entry[2])) : '');
+
+      edges = edges?.filter(kept) ?? null;
+      processedFaces = processedFaces?.filter(kept) ?? null;
+      pendingFaces = pendingFaces.filter(kept);
+      deferredFaces = deferredFaces.filter(kept);
+
+      // The face that produced a left-out disk has work to do again. It may
+      // also be deferred, when its other disk was beyond the limit; it is
+      // then pending instead, and processing it defers it once more.
+      const pendingKeys = new Set(pendingFaces.map(faceKey));
+      const reopened = new Set<string>();
+      savedDisks.slice(maxDisks).forEach((entry, offset) => {
+        const index = maxDisks + offset;
+        const parentFace = (entry as Record<string, unknown> | null)?.parentFace;
+        if (parentFace === undefined) {
+          throw new Error(
+            `Cannot load only the first ${maxDisks} disks: disk ${index} is a seed disk, and seed disks cannot be left out.`,
+          );
+        }
+        const face = typeof parentFace === 'string' ? parentFace.split(':').map(Number) : [];
+        if (face.length !== 3 || !face.every((item) => Number.isInteger(item) && item >= 0)) {
+          throw new Error(`Serialized disk ${index} has a \`parentFace\` that is not a valid face.`);
+        }
+        const key = faceKey(face);
+        if (face.every((item) => item < maxDisks) && !pendingKeys.has(key)) {
+          pendingKeys.add(key);
+          reopened.add(key);
+          pendingFaces.push(face);
+        }
+      });
+      deferredFaces = deferredFaces.filter((entry) => !reopened.has(faceKey(entry)));
+      savedDisks = savedDisks.slice(0, maxDisks);
+    }
+
+    const disks = savedDisks.map((entry, index) => {
       const record: PackingDisk = KocikDisk.fromJSON(entry).toPackingDisk();
       const { parentFace } = entry as Record<string, unknown>;
       if (parentFace !== undefined) {
@@ -508,10 +610,6 @@ export class ApollonianPacking {
       }
       return record;
     });
-    const edges = list('edges', true);
-    const pendingFaces = list('pendingFaces')!;
-    const deferredFaces = list('deferredFaces')!;
-    const processedFaces = list('processedFaces', true);
 
     if (state.maxCurvature !== undefined && typeof state.maxCurvature !== 'string') {
       throw new Error('Serialized ApollonianPacking field `maxCurvature` must be a rational string.');
@@ -531,6 +629,7 @@ export class ApollonianPacking {
         maxCurvature: state.maxCurvature === undefined ? undefined : toFraction(state.maxCurvature),
         trackEdges: edges !== null,
         trackProcessedFaces: processedFaces !== null,
+        maxDisks,
       });
     } finally {
       ApollonianPacking.#restoring = false;
@@ -718,7 +817,10 @@ export class ApollonianPacking {
       assertMaxDepth(maxDepth);
     }
 
-    return { maxDepth, maxCurvature };
+    const maxDisks = options.maxDisks ?? this.#maxDisks;
+    assertMaxDisks(maxDisks);
+
+    return { maxDepth, maxCurvature, maxDisks };
   }
 
   // Deferred faces were judged against one limit. Under a different limit
@@ -779,7 +881,7 @@ export class ApollonianPacking {
     let duplicateDisks = 0;
     let deferredFaces = 0;
 
-    for (const { face, candidates } of proposals) {
+    for (const [position, { face, candidates }] of proposals.entries()) {
       proposedDisks += candidates.length;
       this.#inFlight.delete(packingFaceKey(canonicalFace(face[0], face[1], face[2])));
 
@@ -794,6 +896,21 @@ export class ApollonianPacking {
             deferredFaces++;
           }
           continue;
+        }
+
+        if (this.#diskStore.length >= limits.maxDisks) {
+          // Put this face and every face after it back in the queue, so the
+          // packing is valid and nothing is lost. Redoing this face is
+          // harmless: a disk it already added is then a duplicate.
+          for (const { face: unmerged } of proposals.slice(position)) {
+            this.#inFlight.delete(packingFaceKey(canonicalFace(unmerged[0], unmerged[1], unmerged[2])));
+            this.#pendingFaceStore.add(...unmerged);
+          }
+          throw new Error(
+            `Generation stopped at the limit of ${limits.maxDisks} disks (\`maxDisks\`). `
+            + 'The packing is valid and the remaining faces are still pending; '
+            + 'pass a higher `maxDisks` to continue.',
+          );
         }
 
         const parentFaceKey = packingFaceKey(face);

@@ -57,6 +57,8 @@ The library covers finite disks with exact rational coordinates. Working pieces:
   a whole packing, and JSON save and restore
 - exact input rules: safe integers, rational strings and `Fraction`; inexact
   numbers are rejected rather than approximated
+- two limits on growth: a size limit on each exact value and a ceiling on the
+  number of disks
 - tests for geometry, disk behavior, validation, exact storage, completion,
   worker accounting, serialization and transformations, plus a check that the
   built package loads as CommonJS, ESM and TypeScript
@@ -66,8 +68,8 @@ Known unfinished areas:
 - half-plane and point handling is incomplete, including inversions and
   dilations whose result is a half-plane
 - faces are processed in simple queue order; a priority queue may come later
-- there is no limit on the size of exact values, and no runtime or memory
-  budget yet
+- there is no time limit or cancellation inside `generate()`; use
+  `generateBatch` when the caller needs to stop early (see Time And Memory)
 - visualization is not part of this package
 
 If you are joining the project, you do not need to understand all of the
@@ -476,6 +478,73 @@ step that would need an irrational square root.
 Seed disks must be finite, must not overlap (they may touch or be apart), and
 each must belong to at least one set of three mutually tangent seed disks. A
 seed with a stray or overlapping disk throws, naming the disks.
+
+### Time And Memory
+
+Disk count decides both. A disk costs roughly 0.1 milliseconds to generate and
+0.5 to 1 KB of memory, and every extra depth level multiplies the count by
+about three. These were measured on one laptop with the Apollonian Window
+seed, so treat them as a guide to scale, not a promise:
+
+| `maxDepth` | Disks | `generate()` | Memory | Saved JSON |
+| --- | --- | --- | --- | --- |
+| 6 | 1,460 | 0.15 s | 3 MB | 0.2 MB |
+| 8 | 13,124 | 1 s | 14 MB | 1.9 MB |
+| 10 | 118,100 | 10 s | 112 MB | 19 MB |
+| 12 | 1,062,884 | 143 s | 646 MB | 142 MB |
+
+The last row was measured with `trackEdges: false`, which with
+`trackProcessedFaces: false` (the default) uses about 40% less memory. A
+`translate`, `dilate` or `invert` of the whole packing costs about 4
+microseconds per disk.
+
+**The disk ceiling.** Generation never takes a packing past `maxDisks` disks.
+The default is `DEFAULT_MAX_DISKS` (200,000), about 200 MB and 20 seconds of
+work. Reaching it throws, and the packing stays valid: the faces that were not
+processed are still pending, so you can save it, or continue with a higher
+ceiling.
+
+```ts
+const packing = new ApollonianPacking(seed, { maxDepth: 14, maxDisks: 50_000 });
+
+try {
+  packing.generate();
+} catch (error) {
+  // 50,000 disks so far, and nothing lost.
+  packing.generate({ maxDisks: 100_000 }); // carries on
+}
+```
+
+Set it in the constructor, in a single `generate`, `generateBatch` or
+`mergeWorkerResult` call, or in `fromJSON(value, { maxDisks })`. Pass
+`Infinity` for no ceiling. It is not written by `toJSON`, because it describes
+the machine doing the work and not the packing.
+
+**Loading a packing larger than the ceiling.** `fromJSON` refuses a saved
+packing with more disks than `maxDisks`. To load part of it instead, pass
+`truncate: true`:
+
+```ts
+const partial = ApollonianPacking.fromJSON(JSON.parse(saved), {
+  maxDisks: 50_000,
+  truncate: true,
+});
+```
+
+This loads the first 50,000 disks. Disks are saved in the order they were
+generated, so these are the earliest ones: a coarser version of the same
+packing. The faces of the disks left out go back to pending, so the result is
+a valid packing, and generating it further under a higher ceiling gives the
+original back. Seed disks cannot be left out.
+
+`fromJSON` receives data that is already parsed, so the whole file has been in
+memory once by then. A saved packing is about 120 to 160 bytes per disk, which
+lets you estimate the disk count from the file size before parsing it.
+
+**Time.** `generate()` runs to the end without a pause and cannot be
+cancelled. When that matters, for example in a browser, call `generateBatch`
+in a loop instead and stop calling it when you want to stop. A `faceLimit` of
+1,000 is roughly 0.1 seconds of work per call.
 
 With `trackProcessedFaces: true`, `processedFaces` holds one
 `[i, j, k, child]` record per generated disk. A face can appear twice, once for
