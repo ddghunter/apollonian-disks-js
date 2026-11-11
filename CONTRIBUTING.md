@@ -21,12 +21,19 @@ npm test               # run the tests with Vitest
 npm run typecheck      # type-check sources and tests
 npm run build          # build ESM, CommonJS and type declarations with tsup
 npm run test:package   # load the built package as CommonJS, ESM and TypeScript
+npm run test:pack      # pack it, install the tarball elsewhere, and load that
+npm run lint           # check formatting and lint rules with Biome
+npm run format         # fix formatting and the lint findings that are safe to fix
 npm run cov            # run the tests with coverage
 ```
 
-`npm run test:package` needs a build first. It imports `apollonian-disks` by
-name, so it checks the files and `exports` map that would be published, not
-the sources.
+`npm run test:package` and `npm run test:pack` need a build first. Both import
+`apollonian-disks` by name, so they check the `exports` map and built files,
+not the sources. `test:pack` goes further and installs the packed tarball in
+an empty folder, which catches a file left out of the package.
+
+Run `npm run format` before you commit. CI runs `npm run lint` and fails on
+anything it would change.
 
 If a fresh checkout reports missing native Rollup or Rolldown optional
 dependencies, reinstall from the lockfile with `npm ci`.
@@ -122,6 +129,8 @@ example or one small feature.
   plain.
 - Comment only where a mathematical or structural step is not obvious from
   the code.
+- Add a line to `CHANGELOG.md` for anything a user of the library would
+  notice.
 
 ## Issues And Pull Requests
 

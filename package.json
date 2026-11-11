@@ -1,7 +1,7 @@
 {
   "name": "apollonian-disks",
   "version": "0.1.0",
-  "description": "Experimental TypeScript tools for Kocik-style disk coordinates and Apollonian packing graphs.",
+  "description": "Exact Apollonian disk packings in Kocik's disk coordinates: generation, transformation and inversion with rational arithmetic.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -17,7 +17,15 @@
       }
     }
   },
-  "files": ["dist", "README.md", "LICENSE", "CONTRIBUTING.md", "docs/guide.md", "docs/getting-started.md"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "docs/guide.md",
+    "docs/getting-started.md"
+  ],
   "sideEffects": false,
   "engines": {
     "node": ">=20"
@@ -27,8 +35,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:package": "node test-package/consumer.cjs && node test-package/consumer.mjs && node examples/apollonian-window.mjs && tsc -p test-package",
+    "test:pack": "node test-package/pack.mjs",
+    "lint": "biome check .",
+    "format": "biome check --write .",
     "cov": "vitest run --coverage",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run test:package"
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:package && npm run test:pack"
   },
   "keywords": [
     "apollonian",
@@ -54,6 +65,7 @@
   },
   "type": "commonjs",
   "devDependencies": {
+    "@biomejs/biome": "2.6.6",
     "@vitest/coverage-v8": "^4.1.4",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3",
