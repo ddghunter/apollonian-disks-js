@@ -77,7 +77,9 @@ test/
   serialization.test.ts  JSON round trips and rejected input
   worker.test.ts       Jobs, in-flight accounting and recovery
   transform.test.ts    Resize, dilation, translation and packing inversion
+  reference.test.ts    Generation against packings from another program
 
+data/                  Packings from another program, used as reference data
 test-package/          Checks that load the built package by name
 examples/              Runnable scripts
 docs/                  The guide and the beginner instructions
