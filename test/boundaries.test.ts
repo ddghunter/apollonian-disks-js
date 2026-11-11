@@ -5,13 +5,7 @@ import { KocikDisk } from '../src/disks';
 import { complexSqrt, computeDescartesCandidates, sqrtFraction } from '../src/math';
 import { ApollonianPacking, processPackingFaces } from '../src/packing';
 import type { KocikDiskData, PackingDisk } from '../src/types';
-import {
-  WINDOW_BOTTOM,
-  WINDOW_LEFT,
-  WINDOW_MAIN,
-  WINDOW_RIGHT,
-  WINDOW_TOP,
-} from './data';
+import { WINDOW_BOTTOM, WINDOW_LEFT, WINDOW_MAIN, WINDOW_RIGHT, WINDOW_TOP } from './data';
 
 const windowSeed: KocikDiskData[] = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP];
 const toPackingDisk = (data: KocikDiskData): PackingDisk => new KocikDisk(data).toPackingDisk();
@@ -111,15 +105,11 @@ describe('computeDescartesCandidates input', () => {
       { xDot: '0', yDot: '3', beta: '4' },
     ];
 
-    expect(computeDescartesCandidates(triple)).toEqual([
-      { xDot: '0', yDot: '5', beta: '12', depth: 1 },
-    ]);
+    expect(computeDescartesCandidates(triple)).toEqual([{ xDot: '0', yDot: '5', beta: '12', depth: 1 }]);
   });
 
   it('still returns both completions for a valid triple', () => {
-    const candidates = computeDescartesCandidates(
-      [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT].map(toPackingDisk),
-    );
+    const candidates = computeDescartesCandidates([WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT].map(toPackingDisk));
 
     expect(candidates.map((disk) => [disk.xDot, disk.yDot, disk.beta]).sort()).toEqual([
       ['0', '-2', '3'],
@@ -129,23 +119,15 @@ describe('computeDescartesCandidates input', () => {
 });
 
 describe('ApollonianPacking construction', () => {
-  it.each([Number.NaN, 0, -1, 1.5, Number.POSITIVE_INFINITY])(
-    'rejects maxDepth %s',
-    (maxDepth) => {
-      expect(() => new ApollonianPacking(windowSeed, { maxDepth })).toThrow(
-        '`maxDepth` must be a positive integer.',
-      );
-    },
-  );
+  it.each([Number.NaN, 0, -1, 1.5, Number.POSITIVE_INFINITY])('rejects maxDepth %s', (maxDepth) => {
+    expect(() => new ApollonianPacking(windowSeed, { maxDepth })).toThrow('`maxDepth` must be a positive integer.');
+  });
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, new Fraction(1, 2)])(
-    'rejects maxCurvature %s',
-    (maxCurvature) => {
-      expect(() => new ApollonianPacking(windowSeed, { maxCurvature })).toThrow(
-        '`maxCurvature` must be a finite integer, Fraction or rational string that is at least 1.',
-      );
-    },
-  );
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, new Fraction(1, 2)])('rejects maxCurvature %s', (maxCurvature) => {
+    expect(() => new ApollonianPacking(windowSeed, { maxCurvature })).toThrow(
+      '`maxCurvature` must be a finite integer, Fraction or rational string that is at least 1.',
+    );
+  });
 
   it('accepts a Fraction maxCurvature', () => {
     const packing = new ApollonianPacking(windowSeed, { maxCurvature: new Fraction(15) });
@@ -235,21 +217,14 @@ describe('ApollonianPacking per-call limits', () => {
     expect(snapshot(packing)).toBe(before);
   });
 
-  it.each([Number.NaN, 0, -1, 0.5, 2.5])(
-    'rejects faceLimit %s without removing pending faces',
-    (faceLimit) => {
-      const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
-      const before = snapshot(packing);
+  it.each([Number.NaN, 0, -1, 0.5, 2.5])('rejects faceLimit %s without removing pending faces', (faceLimit) => {
+    const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
+    const before = snapshot(packing);
 
-      expect(() => packing.generateBatch({ faceLimit })).toThrow(
-        '`faceLimit` must be a positive integer or Infinity.',
-      );
-      expect(() => packing.takeWorkerJob(faceLimit)).toThrow(
-        '`faceLimit` must be a positive integer or Infinity.',
-      );
-      expect(snapshot(packing)).toBe(before);
-    },
-  );
+    expect(() => packing.generateBatch({ faceLimit })).toThrow('`faceLimit` must be a positive integer or Infinity.');
+    expect(() => packing.takeWorkerJob(faceLimit)).toThrow('`faceLimit` must be a positive integer or Infinity.');
+    expect(snapshot(packing)).toBe(before);
+  });
 
   it('still accepts an infinite faceLimit', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
@@ -301,9 +276,22 @@ describe('the packing cannot be edited by hand', () => {
   const packing = () => new ApollonianPacking(windowSeed, { maxDepth: 1 });
 
   it.each([
-    'addDisk', 'addEdge', 'addPendingFace', 'addProcessedFace', 'createFaceJob',
-    'store', 'diskStore', 'edgeStore', 'pendingFaceStore', 'deferredFaceStore', 'processedFaceStore',
-    'inFlight', 'issuedJobs', 'maxDepth', 'maxCurvature', 'deferredLimit',
+    'addDisk',
+    'addEdge',
+    'addPendingFace',
+    'addProcessedFace',
+    'createFaceJob',
+    'store',
+    'diskStore',
+    'edgeStore',
+    'pendingFaceStore',
+    'deferredFaceStore',
+    'processedFaceStore',
+    'inFlight',
+    'issuedJobs',
+    'maxDepth',
+    'maxCurvature',
+    'deferredLimit',
   ])('does not expose %s', (name) => {
     const target = packing() as unknown as Record<string, unknown>;
 
@@ -312,7 +300,7 @@ describe('the packing cannot be edited by hand', () => {
   });
 
   it('does not export the store classes from the package entry', async () => {
-    const entry = await import('../src/index') as Record<string, unknown>;
+    const entry = (await import('../src/index')) as Record<string, unknown>;
 
     expect(Object.keys(entry).filter((name) => /Store|canonicalFace|packingFaceKey/.test(name))).toEqual([]);
     expect(entry.ApollonianPacking).toBe(ApollonianPacking);

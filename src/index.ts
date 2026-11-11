@@ -1,7 +1,7 @@
 export { KocikDisk } from './disks';
-export { Fraction, MAX_RATIONAL_LENGTH, formatRational, parseRational } from './fraction';
 export type { RationalString } from './fraction';
-export { ApollonianPacking, DEFAULT_MAX_DISKS, processPackingFaces } from './packing';
+export { Fraction, formatRational, MAX_RATIONAL_LENGTH, parseRational } from './fraction';
+export type { ComplexFraction } from './math';
 export {
   bigintSqrt,
   complexAdd,
@@ -13,17 +13,19 @@ export {
   isDescartesConfiguration,
   sqrtFraction,
 } from './math';
-export type { ComplexFraction } from './math';
+export { ApollonianPacking, DEFAULT_MAX_DISKS, processPackingFaces } from './packing';
 export type {
+  ApollonianGenerateBatchOptions,
+  ApollonianGenerateOptions,
+  ApollonianGenerationStats,
+  ApollonianPackingJSON,
+  ApollonianPackingOptions,
   BetaLike,
-  Scalar,
-  ScalarInput,
-  Point,
   EuclideanDisk,
   EuclideanDiskInput,
-  KocikDiskLike,
   KocikDiskData,
   KocikDiskJSON,
+  KocikDiskLike,
   PackingDisk,
   PackingEdge,
   PackingFace,
@@ -32,10 +34,8 @@ export type {
   PackingFaceProposal,
   PackingWorkerJob,
   PackingWorkerResult,
+  Point,
   ProcessedPackingFace,
-  ApollonianPackingJSON,
-  ApollonianPackingOptions,
-  ApollonianGenerateOptions,
-  ApollonianGenerateBatchOptions,
-  ApollonianGenerationStats,
+  Scalar,
+  ScalarInput,
 } from './types';

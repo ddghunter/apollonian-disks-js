@@ -1,11 +1,5 @@
 import { KocikDisk } from '../disks';
-import type {
-  KocikDiskData,
-  PackingDisk,
-  PackingEdge,
-  PackingFace,
-  ProcessedPackingFace,
-} from '../types';
+import type { KocikDiskData, PackingDisk, PackingEdge, PackingFace, ProcessedPackingFace } from '../types';
 
 // ------------------------------------------------------------------------
 // HELPER FUNCTIONS
@@ -179,16 +173,10 @@ export class PackingDiskStore extends KeyedStore {
     }
   }
 
-  static toPackingDisk(
-    input: KocikDiskData | PackingDisk | KocikDisk,
-    parentFace?: string,
-  ): PackingDisk {
+  static toPackingDisk(input: KocikDiskData | PackingDisk | KocikDisk, parentFace?: string): PackingDisk {
     const disk = PackingDiskStore.toKocikDisk(input);
-    const inputParentFace = input instanceof KocikDisk
-      ? undefined
-      : 'parentFace' in input
-        ? input.parentFace
-        : undefined;
+    const inputParentFace =
+      input instanceof KocikDisk ? undefined : 'parentFace' in input ? input.parentFace : undefined;
 
     return disk.toPackingDisk(parentFace ?? inputParentFace);
   }
@@ -255,7 +243,7 @@ export class PackingEdgeStore extends KeyedStore {
 
 // ------------------------------------------------------------------------
 // FACE STORE CLASSES
-// ------------------------------------------------------------------------  
+// ------------------------------------------------------------------------
 export class PendingFaceStore extends FaceStoreBase<PackingFace> {
   add(i: number, j: number, k: number): boolean {
     return this.addFaceItem(this.face(i, j, k));
@@ -325,9 +313,7 @@ export class ProcessedFaceStore extends FaceStoreBase<ProcessedPackingFace> {
 
   childrenOf(i: number, j: number, k: number): number[] {
     const key = this.keyOf(this.face(i, j, k));
-    return this.faces
-      .filter((item) => this.keyOf(this.faceFromItem(item)) === key)
-      .map((item) => item[3]);
+    return this.faces.filter((item) => this.keyOf(this.faceFromItem(item)) === key).map((item) => item[3]);
   }
 
   protected addFaceItem(item: ProcessedPackingFace): boolean {

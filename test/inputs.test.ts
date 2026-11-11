@@ -113,7 +113,9 @@ describe('exact inputs are accepted', () => {
 
   it('still rejects NaN and infinite coordinates with their own errors', () => {
     expect(() => new KocikDisk({ xDot: Number.NaN, yDot: 0, beta: 1 })).toThrow('must be a finite number');
-    expect(() => new KocikDisk({ xDot: Number.POSITIVE_INFINITY, yDot: 0, beta: 1 })).toThrow('must be a finite number');
+    expect(() => new KocikDisk({ xDot: Number.POSITIVE_INFINITY, yDot: 0, beta: 1 })).toThrow(
+      'must be a finite number',
+    );
     expect(() => new KocikDisk({ xDot: 0, yDot: 0, beta: Number.NaN })).toThrow('must not be NaN');
     expect(() => disk().translate(Number.NaN, 0)).toThrow('cannot be converted to an exact rational');
   });

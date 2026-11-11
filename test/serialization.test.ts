@@ -57,7 +57,11 @@ describe('KocikDisk JSON', () => {
     ['a decimal string', { xDot: '0.5', yDot: '0', beta: '1' }, 'is not an exact rational'],
     ['a bad orientation', { xDot: '0', yDot: '0', beta: '0', orientation: 2 }, '`orientation` must be 1 or -1'],
     ['a half-plane with no orientation', { xDot: '0', yDot: '1', beta: '0' }, 'Orientation must be specified'],
-    ['an orientation against the sign of beta', { xDot: '0', yDot: '0', beta: '2', orientation: -1 }, 'does not match the sign'],
+    [
+      'an orientation against the sign of beta',
+      { xDot: '0', yDot: '0', beta: '2', orientation: -1 },
+      'does not match the sign',
+    ],
     ['a fractional depth', { xDot: '0', yDot: '0', beta: '1', depth: 1.5 }, '`depth` must be a non-negative integer'],
     ['a negative depth', { xDot: '0', yDot: '0', beta: '1', depth: -1 }, '`depth` must be a non-negative integer'],
   ])('rejects %s', (_label, value, message) => {
@@ -156,23 +160,111 @@ describe('ApollonianPacking JSON', () => {
       ['an unknown version', (s) => ({ ...s, version: 2 }), 'Unsupported ApollonianPacking format version: 2'],
       ['a missing disk list', (s) => ({ ...s, disks: undefined }), '`disks` must be an array'],
       ['a null pending list', (s) => ({ ...s, pendingFaces: null }), '`pendingFaces` must be an array'],
-      ['a disk with numeric coordinates', (s) => { s.disks[1].xDot = -1; return s; }, '`xDot` must be a rational string'],
-      ['a repeated disk', (s) => { s.disks[1] = { ...s.disks[0] }; return s; }, 'Cannot add duplicate disk'],
-      ['a non-string parentFace', (s) => { s.disks[4].parentFace = 7; return s; }, '`parentFace` that is not a string'],
-      ['an edge out of range', (s) => { s.edges[0] = [0, 99]; return s; }, 'Serialized edge [0,99] must be 2 disk indexes'],
-      ['a self-loop edge', (s) => { s.edges[0] = [2, 2]; return s; }, 'is a self-loop or a duplicate'],
-      ['a repeated edge', (s) => { s.edges[1] = [...s.edges[0]].reverse(); return s; }, 'is a self-loop or a duplicate'],
-      ['a pending face out of range', (s) => { s.pendingFaces[0] = [0, 1, 99]; return s; }, 'Serialized pending face [0,1,99]'],
-      ['a pending face with a repeated index', (s) => { s.pendingFaces[0] = [0, 1, 1]; return s; }, 'is not a valid face'],
+      [
+        'a disk with numeric coordinates',
+        (s) => {
+          s.disks[1].xDot = -1;
+          return s;
+        },
+        '`xDot` must be a rational string',
+      ],
+      [
+        'a repeated disk',
+        (s) => {
+          s.disks[1] = { ...s.disks[0] };
+          return s;
+        },
+        'Cannot add duplicate disk',
+      ],
+      [
+        'a non-string parentFace',
+        (s) => {
+          s.disks[4].parentFace = 7;
+          return s;
+        },
+        '`parentFace` that is not a string',
+      ],
+      [
+        'an edge out of range',
+        (s) => {
+          s.edges[0] = [0, 99];
+          return s;
+        },
+        'Serialized edge [0,99] must be 2 disk indexes',
+      ],
+      [
+        'a self-loop edge',
+        (s) => {
+          s.edges[0] = [2, 2];
+          return s;
+        },
+        'is a self-loop or a duplicate',
+      ],
+      [
+        'a repeated edge',
+        (s) => {
+          s.edges[1] = [...s.edges[0]].reverse();
+          return s;
+        },
+        'is a self-loop or a duplicate',
+      ],
+      [
+        'a pending face out of range',
+        (s) => {
+          s.pendingFaces[0] = [0, 1, 99];
+          return s;
+        },
+        'Serialized pending face [0,1,99]',
+      ],
+      [
+        'a pending face with a repeated index',
+        (s) => {
+          s.pendingFaces[0] = [0, 1, 1];
+          return s;
+        },
+        'is not a valid face',
+      ],
       ['a missing deferred list', (s) => ({ ...s, deferredFaces: undefined }), '`deferredFaces` must be an array'],
-      ['a deferred face that is also pending', (s) => { s.deferredFaces.push([...s.pendingFaces[0]]); return s; }, 'Serialized deferred face'],
+      [
+        'a deferred face that is also pending',
+        (s) => {
+          s.deferredFaces.push([...s.pendingFaces[0]]);
+          return s;
+        },
+        'Serialized deferred face',
+      ],
       ['a non-string deferredLimit', (s) => ({ ...s, deferredLimit: 1 }), '`deferredLimit` must be a string'],
-      ['a repeated pending face', (s) => { s.pendingFaces[1] = [...s.pendingFaces[0]].reverse(); return s; }, 'is a duplicate'],
-      ['a processed face with a fractional child', (s) => { s.processedFaces[0][3] = 1.5; return s; }, 'Serialized processed face'],
+      [
+        'a repeated pending face',
+        (s) => {
+          s.pendingFaces[1] = [...s.pendingFaces[0]].reverse();
+          return s;
+        },
+        'is a duplicate',
+      ],
+      [
+        'a processed face with a fractional child',
+        (s) => {
+          s.processedFaces[0][3] = 1.5;
+          return s;
+        },
+        'Serialized processed face',
+      ],
       ['both limits', (s) => ({ ...s, maxCurvature: '10' }), 'Only one of `maxCurvature` or `maxDepth`'],
       ['a fractional maxDepth', (s) => ({ ...s, maxDepth: 1.5 }), '`maxDepth` must be a positive integer'],
-      ['a numeric maxCurvature', (s) => ({ ...s, maxDepth: undefined, maxCurvature: 10 }), '`maxCurvature` must be a rational string'],
-      ['a non-finite seed', (s) => { s.disks[0].beta = 'Infinity'; return s; }, 'only finite disks are supported'],
+      [
+        'a numeric maxCurvature',
+        (s) => ({ ...s, maxDepth: undefined, maxCurvature: 10 }),
+        '`maxCurvature` must be a rational string',
+      ],
+      [
+        'a non-finite seed',
+        (s) => {
+          s.disks[0].beta = 'Infinity';
+          return s;
+        },
+        'only finite disks are supported',
+      ],
     ])('%s', (_label, corrupt, message) => {
       expect(() => ApollonianPacking.fromJSON(corrupt(mutable(valid())))).toThrow(message);
     });
@@ -203,22 +295,56 @@ describe('ApollonianPacking.fromJSON with verify', () => {
   });
 
   it.each<[string, (state: ReturnType<typeof saved>) => void, string]>([
-    ['an edge between disks that are not tangent', (s) => { s.edges.push(notTangent); },
-      'Serialized edge [3,4] joins disks that are not tangent.'],
-    ['a pending face that is not mutually tangent', (s) => { s.pendingFaces.push([0, 3, 4]); },
-      'Serialized pending face [0,3,4] is not three mutually tangent disks.'],
-    ['a deferred face that is not mutually tangent', (s) => { s.deferredFaces.push([0, 3, 4]); },
-      'Serialized deferred face [0,3,4] is not three mutually tangent disks.'],
-    ['a processed face whose child does not touch it', (s) => {
-      // A face that includes the top disk cannot have the bottom disk as its child.
-      s.processedFaces.find((face) => face.slice(0, 3).includes(3))![3] = 4;
-    },
-      'is not tangent to its face'],
-    ['a disk that does not touch its parent face', (s) => { s.disks[4].parentFace = '0:1:3'; },
-      'Serialized disk 4 is not tangent to its parent face 0:1:3.'],
-    ['a parent face that is not a face', (s) => { s.disks[4].parentFace = 'abc'; },
-      'Serialized disk 4 has a `parentFace` that is not a valid face.'],
-    ['a moved disk', (s) => { s.disks[5].xDot = '7'; }, 'not tangent'],
+    [
+      'an edge between disks that are not tangent',
+      (s) => {
+        s.edges.push(notTangent);
+      },
+      'Serialized edge [3,4] joins disks that are not tangent.',
+    ],
+    [
+      'a pending face that is not mutually tangent',
+      (s) => {
+        s.pendingFaces.push([0, 3, 4]);
+      },
+      'Serialized pending face [0,3,4] is not three mutually tangent disks.',
+    ],
+    [
+      'a deferred face that is not mutually tangent',
+      (s) => {
+        s.deferredFaces.push([0, 3, 4]);
+      },
+      'Serialized deferred face [0,3,4] is not three mutually tangent disks.',
+    ],
+    [
+      'a processed face whose child does not touch it',
+      (s) => {
+        // A face that includes the top disk cannot have the bottom disk as its child.
+        s.processedFaces.find((face) => face.slice(0, 3).includes(3))![3] = 4;
+      },
+      'is not tangent to its face',
+    ],
+    [
+      'a disk that does not touch its parent face',
+      (s) => {
+        s.disks[4].parentFace = '0:1:3';
+      },
+      'Serialized disk 4 is not tangent to its parent face 0:1:3.',
+    ],
+    [
+      'a parent face that is not a face',
+      (s) => {
+        s.disks[4].parentFace = 'abc';
+      },
+      'Serialized disk 4 has a `parentFace` that is not a valid face.',
+    ],
+    [
+      'a moved disk',
+      (s) => {
+        s.disks[5].xDot = '7';
+      },
+      'not tangent',
+    ],
   ])('rejects %s', (_label, corrupt, message) => {
     const state = saved();
     corrupt(state);

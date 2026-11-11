@@ -1,13 +1,7 @@
-import { Fraction, formatRational } from '../fraction';
-
 import { KocikDisk } from '../disks';
-import {
-  arePackingDisksTangent,
-  isPackingDescartesConfiguration,
-} from '../math';
+import { type Fraction, formatRational } from '../fraction';
+import { arePackingDisksTangent, isPackingDescartesConfiguration } from '../math';
 import type {
-  Scalar,
-  ScalarInput,
   ApollonianGenerateBatchOptions,
   ApollonianGenerateOptions,
   ApollonianGenerationStats,
@@ -16,25 +10,24 @@ import type {
   KocikDiskData,
   PackingDisk,
   PackingEdge,
+  PackingFace,
   PackingFaceJob,
   PackingFaceProposal,
-  PackingFace,
   PackingWorkerJob,
   PackingWorkerResult,
   ProcessedPackingFace,
+  ScalarInput,
 } from '../types';
 import { toFraction } from '../utils';
 import {
+  canonicalFace,
   PackingDiskStore,
   PackingEdgeStore,
   PendingFaceStore,
   ProcessedFaceStore,
-  canonicalFace,
   packingFaceKey,
 } from './store';
-import {
-  processPackingFaces,
-} from './worker';
+import { processPackingFaces } from './worker';
 
 interface GenerationLimits {
   maxDepth?: number;
@@ -112,10 +105,7 @@ export class ApollonianPacking {
   #maxDepth?: number;
   readonly #maxDisks: number;
 
-  constructor(
-    initialDisks: KocikDiskData[],
-    options: ApollonianPackingOptions = {},
-  ) {
+  constructor(initialDisks: KocikDiskData[], options: ApollonianPackingOptions = {}) {
     if (initialDisks.length < 3) {
       throw new Error('At least 3 initial disks are required to form an Apollonian packing.');
     }
@@ -150,10 +140,10 @@ export class ApollonianPacking {
     });
 
     this.#diskStore = new PackingDiskStore(initialDisks);
-    this.#edgeStore = options.trackEdges ?? true ? new PackingEdgeStore() : null;
+    this.#edgeStore = (options.trackEdges ?? true) ? new PackingEdgeStore() : null;
     this.#pendingFaceStore = new PendingFaceStore();
     this.#deferredFaceStore = new PendingFaceStore();
-    this.#processedFaceStore = options.trackProcessedFaces ?? false ? new ProcessedFaceStore() : null;
+    this.#processedFaceStore = (options.trackProcessedFaces ?? false) ? new ProcessedFaceStore() : null;
 
     // fromJSON restores a saved graph and supplies edges and faces itself.
     if (!ApollonianPacking.#restoring) {
@@ -161,9 +151,7 @@ export class ApollonianPacking {
       this.#initializeGraph();
 
       if (this.#pendingFaceStore.length === 0) {
-        throw new Error(
-          'Seed disks contain no three mutually tangent disks, so nothing can be generated.',
-        );
+        throw new Error('Seed disks contain no three mutually tangent disks, so nothing can be generated.');
       }
 
       const inSomeFace = new Set(this.#pendingFaceStore.all.flat());
@@ -316,11 +304,7 @@ export class ApollonianPacking {
     const [i, j, k] = face;
     return {
       face,
-      parents: [
-        this.#diskStore.get(i),
-        this.#diskStore.get(j),
-        this.#diskStore.get(k),
-      ],
+      parents: [this.#diskStore.get(i), this.#diskStore.get(j), this.#diskStore.get(k)],
     };
   }
 
@@ -355,9 +339,7 @@ export class ApollonianPacking {
    */
   dilate(factor: ScalarInput, center: { x: ScalarInput; y: ScalarInput } = { x: 0, y: 0 }): void {
     if (this.#inFlight.size > 0) {
-      throw new Error(
-        'Cannot dilate a packing while worker jobs are in flight; merge or requeue them first.',
-      );
+      throw new Error('Cannot dilate a packing while worker jobs are in flight; merge or requeue them first.');
     }
 
     // Validate before touching the store, so a bad argument changes nothing.
@@ -385,9 +367,7 @@ export class ApollonianPacking {
    */
   invert(circle: KocikDiskData | KocikDisk): void {
     if (this.#inFlight.size > 0) {
-      throw new Error(
-        'Cannot invert a packing while worker jobs are in flight; merge or requeue them first.',
-      );
+      throw new Error('Cannot invert a packing while worker jobs are in flight; merge or requeue them first.');
     }
 
     const inversionCircle = PackingDiskStore.toKocikDisk(circle);
@@ -401,9 +381,7 @@ export class ApollonianPacking {
    */
   translate(dx: ScalarInput, dy: ScalarInput): void {
     if (this.#inFlight.size > 0) {
-      throw new Error(
-        'Cannot translate a packing while worker jobs are in flight; merge or requeue them first.',
-      );
+      throw new Error('Cannot translate a packing while worker jobs are in flight; merge or requeue them first.');
     }
 
     const offsetX = toFraction(dx);
@@ -448,17 +426,14 @@ export class ApollonianPacking {
    * out results computed in coordinates the packing no longer has. A result
    * may cover only some of a job's faces; the rest stay in flight.
    */
-  mergeWorkerResult(
-    result: PackingWorkerResult,
-    options: ApollonianGenerateOptions = {},
-  ): ApollonianGenerationStats {
+  mergeWorkerResult(result: PackingWorkerResult, options: ApollonianGenerateOptions = {}): ApollonianGenerationStats {
     const limits = this.#resolveGenerationLimits(options);
 
     const owned = this.#activeJobs.get(result.jobId);
     if (owned === undefined) {
       throw new Error(
-        'Worker result does not come from an active job of this packing. A result is refused if it is from '
-        + 'another packing, from before a save was restored, or for a job that was already merged or put back.',
+        'Worker result does not come from an active job of this packing. A result is refused if it is from ' +
+          'another packing, from before a save was restored, or for a job that was already merged or put back.',
       );
     }
 
@@ -510,9 +485,7 @@ export class ApollonianPacking {
       // merged, and redoing a face is harmless.
       pendingFaces: [...this.pendingFaces, ...this.inFlightFaces].map((face) => [...face] as const),
       deferredFaces: this.deferredFaces.map((face) => [...face] as const),
-      processedFaces: this.#processedFaceStore
-        ? this.processedFaces.map((face) => [...face] as const)
-        : null,
+      processedFaces: this.#processedFaceStore ? this.processedFaces.map((face) => [...face] as const) : null,
     };
 
     if (this.#deferredLimit !== undefined) {
@@ -587,8 +560,8 @@ export class ApollonianPacking {
     if (savedDisks.length > maxDisks) {
       if (!options.truncate) {
         throw new Error(
-          `The saved packing has ${savedDisks.length} disks, more than the limit of ${maxDisks} (\`maxDisks\`). `
-          + 'Pass a higher `maxDisks`, or `truncate: true` to load only the first disks.',
+          `The saved packing has ${savedDisks.length} disks, more than the limit of ${maxDisks} (\`maxDisks\`). ` +
+            'Pass a higher `maxDisks`, or `truncate: true` to load only the first disks.',
         );
       }
 
@@ -597,7 +570,7 @@ export class ApollonianPacking {
       const kept = (entry: unknown) =>
         !Array.isArray(entry) || entry.every((item) => typeof item !== 'number' || item < maxDisks);
       const faceKey = (entry: unknown) =>
-        (Array.isArray(entry) && entry.length === 3 ? packingFaceKey(canonicalFace(entry[0], entry[1], entry[2])) : '');
+        Array.isArray(entry) && entry.length === 3 ? packingFaceKey(canonicalFace(entry[0], entry[1], entry[2])) : '';
 
       edges = edges?.filter(kept) ?? null;
       processedFaces = processedFaces?.filter(kept) ?? null;
@@ -697,8 +670,10 @@ export class ApollonianPacking {
     for (const entry of deferredFaces) {
       const face = indexes(entry, 3, 'deferred face');
       packing.#assertFace(face);
-      if (packing.#pendingFaceStore.has(face[0], face[1], face[2])
-        || !packing.#deferredFaceStore.add(face[0], face[1], face[2])) {
+      if (
+        packing.#pendingFaceStore.has(face[0], face[1], face[2]) ||
+        !packing.#deferredFaceStore.add(face[0], face[1], face[2])
+      ) {
         throw new Error(`Serialized deferred face [${String(face)}] is a duplicate.`);
       }
     }
@@ -739,8 +714,7 @@ export class ApollonianPacking {
   // generated disk touches the face it came from. It does not prove the
   // packing is complete or that no two disks overlap.
   #verifyGeometry(): void {
-    const tangent = (i: number, j: number) =>
-      arePackingDisksTangent(this.#diskStore.get(i), this.#diskStore.get(j));
+    const tangent = (i: number, j: number) => arePackingDisksTangent(this.#diskStore.get(i), this.#diskStore.get(j));
     const isFace = ([i, j, k]: readonly number[]) => tangent(i, j) && tangent(i, k) && tangent(j, k);
 
     for (const [i, j] of this.edges) {
@@ -749,7 +723,10 @@ export class ApollonianPacking {
       }
     }
 
-    for (const [what, faces] of [['pending', this.pendingFaces], ['deferred', this.deferredFaces]] as const) {
+    for (const [what, faces] of [
+      ['pending', this.pendingFaces],
+      ['deferred', this.deferredFaces],
+    ] as const) {
       for (const face of faces) {
         if (!isFace(face)) {
           throw new Error(`Serialized ${what} face [${String(face)}] is not three mutually tangent disks.`);
@@ -794,11 +771,7 @@ export class ApollonianPacking {
     for (let i = 0; i < this.numDisks; i++) {
       for (let j = i + 1; j < this.numDisks; j++) {
         for (let k = j + 1; k < this.numDisks; k++) {
-          const disks = [
-            this.#diskStore.get(i),
-            this.#diskStore.get(j),
-            this.#diskStore.get(k),
-          ];
+          const disks = [this.#diskStore.get(i), this.#diskStore.get(j), this.#diskStore.get(k)];
           if (isPackingDescartesConfiguration(disks)) {
             this.#addPendingFace(i, j, k);
           }
@@ -807,11 +780,7 @@ export class ApollonianPacking {
     }
   }
 
-  #exceedsLimits(
-    disk: PackingDisk,
-    maxDepth?: number,
-    maxCurvature?: Fraction,
-  ): boolean {
+  #exceedsLimits(disk: PackingDisk, maxDepth?: number, maxCurvature?: Fraction): boolean {
     if (maxDepth !== undefined && (disk.depth ?? 0) > maxDepth) {
       return true;
     }
@@ -830,17 +799,15 @@ export class ApollonianPacking {
       options.maxCurvature !== undefined ? 'maxCurvature' : undefined,
       options.maxDepth !== undefined ? 'maxDepth' : undefined,
     ].filter(Boolean);
-    const packingKind = this.#maxCurvature !== undefined ? 'maxCurvature'
-      : this.#maxDepth !== undefined ? 'maxDepth'
-        : undefined;
+    const packingKind =
+      this.#maxCurvature !== undefined ? 'maxCurvature' : this.#maxDepth !== undefined ? 'maxDepth' : undefined;
     if (callKinds.length > 1 || (packingKind !== undefined && callKinds.some((kind) => kind !== packingKind))) {
       throw new Error('Only one of `maxCurvature` or `maxDepth` may be specified.');
     }
 
     const maxDepth = options.maxDepth ?? this.#maxDepth;
-    const maxCurvature = options.maxCurvature !== undefined
-      ? resolveMaxCurvature(options.maxCurvature)
-      : this.#maxCurvature;
+    const maxCurvature =
+      options.maxCurvature !== undefined ? resolveMaxCurvature(options.maxCurvature) : this.#maxCurvature;
 
     if (maxDepth === undefined && maxCurvature === undefined) {
       throw new Error('Generation requires either `maxDepth` or `maxCurvature`.');
@@ -859,9 +826,10 @@ export class ApollonianPacking {
   // Deferred faces were judged against one limit. Under a different limit
   // they may now be within range, so they go back in the queue.
   #reviveDeferredFaces(limits: GenerationLimits): void {
-    const limit = limits.maxDepth !== undefined
-      ? `maxDepth:${limits.maxDepth}`
-      : `maxCurvature:${formatRational(limits.maxCurvature!)}`;
+    const limit =
+      limits.maxDepth !== undefined
+        ? `maxDepth:${limits.maxDepth}`
+        : `maxCurvature:${formatRational(limits.maxCurvature!)}`;
 
     if (limit !== this.#deferredLimit) {
       for (const face of this.#deferredFaceStore.popBatch()) {
@@ -886,15 +854,9 @@ export class ApollonianPacking {
   }
 
   #assertFace(face: readonly number[]): void {
-    const isIndex = (value: number) =>
-      Number.isInteger(value) && value >= 0 && value < this.numDisks;
+    const isIndex = (value: number) => Number.isInteger(value) && value >= 0 && value < this.numDisks;
 
-    if (
-      !Array.isArray(face)
-      || face.length !== 3
-      || !face.every(isIndex)
-      || new Set(face).size !== 3
-    ) {
+    if (!Array.isArray(face) || face.length !== 3 || !face.every(isIndex) || new Set(face).size !== 3) {
       throw new Error(
         `[${String(face)}] is not a valid face: expected three distinct disk indexes below ${this.numDisks}.`,
       );
@@ -937,9 +899,9 @@ export class ApollonianPacking {
             this.#pendingFaceStore.add(...unmerged);
           }
           throw new Error(
-            `Generation stopped at the limit of ${limits.maxDisks} disks (\`maxDisks\`). `
-            + 'The packing is valid and the remaining faces are still pending; '
-            + 'pass a higher `maxDisks` to continue.',
+            `Generation stopped at the limit of ${limits.maxDisks} disks (\`maxDisks\`). ` +
+              'The packing is valid and the remaining faces are still pending; ' +
+              'pass a higher `maxDisks` to continue.',
           );
         }
 
@@ -985,5 +947,4 @@ export class ApollonianPacking {
       done: this.#pendingFaceStore.length === 0 && this.#inFlight.size === 0,
     };
   }
-
 }

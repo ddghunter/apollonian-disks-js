@@ -1,12 +1,8 @@
 // src/disk.ts
 import { Fraction, formatRational } from '../fraction';
 
-import {
-  DISK_PERPENDICULAR,
-  DISK_TANGENT,
-  DISK_DESCARTES_CONJUGATE,
-} from '../settings';
-import type { 
+import { DISK_DESCARTES_CONJUGATE, DISK_PERPENDICULAR, DISK_TANGENT } from '../settings';
+import type {
   BetaLike,
   EuclideanDisk,
   EuclideanDiskInput,
@@ -19,54 +15,53 @@ import type {
   ScalarInput,
 } from '../types';
 import { toFraction, toScalar } from '../utils';
-import { 
-  assertFinite, 
+import {
+  assertFinite,
   isFiniteBeta,
-  isFiniteScalar, 
+  isFiniteScalar,
   isNegativeScalar,
   isZeroBeta,
-  isZeroScalar, 
+  isZeroScalar,
 } from '../utils/validation';
-
 
 export class KocikDisk implements KocikDiskLike {
   /**
    * KocikDisk
    * ----------
-   * 
+   *
    * A representation of generalized disks (circles, half-planes, and points)
    * using the coordinate system introduced by Jerzy Kocik.
-   * 
+   *
    * Instead of storing a disk by its Euclidean center (x, y) and radius r,
    * we represent it by the normalized coordinates:
-   * 
+   *
    *   xDot = x / r
    *   yDot = y / r
    *   β = ±1 / r
    *   γ = (xDot^2 + yDot^2 - 1) / β   (for finite disks)
-   * 
+   *
    * This transforms geometric relations (tangency, orthogonality, Descartes
    * configurations, etc.) into algebraic relations using a Minkowski-style
    * inner product in ℝ^{2,2}.
-   * 
+   *
    * ------------------------------------------------------------------------
    * GEOMETRIC TYPES
    * ------------------------------------------------------------------------
-   * 
+   *
    * This class unifies three geometric objects:
-   * 
+   *
    *   • Disk        → β is a nonzero finite value
    *   • Half-plane  → β = 0
    *   • Point       → β = null (represents infinite curvature)
-   * 
+   *
    * These are distinguished internally via:
-   * 
+   *
    *   isDisk, isHalfPlane, isPoint
-   * 
+   *
    * ------------------------------------------------------------------------
    * ORIENTATION
    * ------------------------------------------------------------------------
-   * 
+   *
    * In this implementation, Euclidean disks are treated as oriented disks:
    *
    *   r > 0  → inner disk
@@ -77,57 +72,57 @@ export class KocikDisk implements KocikDiskLike {
    *   β = 1 / r
    *
    * naturally carries orientation through the sign of the radius.
-   * 
+   *
    * ------------------------------------------------------------------------
    * FRACTION-BASED EXACT ARITHMETIC
    * ------------------------------------------------------------------------
-   * 
+   *
    * All finite scalar quantities (xDot, yDot, β, γ) are stored as
    * Fraction objects to preserve exact rational arithmetic.
-   * 
+   *
    * This ensures that geometric relations such as tangency and orthogonality
    * can be computed exactly, avoiding floating-point error.
-   * 
+   *
    * Special cases:
-   * 
+   *
    *   • β = 0          → half-plane
    *   • β = null       → point (infinite curvature)
-   * 
+   *
    * ------------------------------------------------------------------------
    * INNER PRODUCT STRUCTURE
    * ------------------------------------------------------------------------
-   * 
+   *
    * Disks are embedded into a 4D vector space:
-   * 
+   *
    *   (xDot, yDot, β, γ)
-   * 
+   *
    * with inner product:
-   * 
+   *
    *   ⟨D1, D2⟩ = (x1·x2 + y1·y2) - (β1·γ2 + γ1·β2)/2
-   * 
+   *
    * This allows:
-   * 
+   *
    *   ⟨D1, D2⟩ = 1   → norm
    *   ⟨D1, D2⟩ = 0   → perpendicular
    *   ⟨D1, D2⟩ = -1  → tangent
-   * 
+   *
    * ------------------------------------------------------------------------
    * DESIGN NOTES
    * ------------------------------------------------------------------------
-   * 
+   *
    * • Euclidean coordinates are recovered using β
    * • Algebraic operations (γ, inner product) use signed β
    * • Fraction is used for all finite values; null is used for point β
    * • JSON serialization preserves geometric type and orientation
-   * 
+   *
    * This class is designed to support exact Apollonian packing computations,
    * Descartes configurations, and future extensions into conformal geometry.
    */
-  public readonly xDot: Fraction
-  public readonly yDot: Fraction
-  public readonly beta: BetaLike
-  public readonly orientation: 1 | -1
-  public readonly depth?: number
+  public readonly xDot: Fraction;
+  public readonly yDot: Fraction;
+  public readonly beta: BetaLike;
+  public readonly orientation: 1 | -1;
+  public readonly depth?: number;
 
   constructor(data: KocikDiskData) {
     const { orientation, depth } = data;
@@ -142,7 +137,7 @@ export class KocikDisk implements KocikDiskLike {
 
     // BETA & ORIENTATION:
     // For ordinary disks, orientation is determined by the sign of β.
-    // For half-planes, orientation must be explicitly specified. 
+    // For half-planes, orientation must be explicitly specified.
     // For points, we set β to `null` and orientation to `1` by convention.
     // NaN is malformed input, not the infinite curvature of a point.
     if (typeof beta === 'number' && Number.isNaN(beta)) {
@@ -159,12 +154,10 @@ export class KocikDisk implements KocikDiskLike {
             throw new Error(`Orientation must be either 1 or -1, passed: ${orientation}.`);
           }
           this.orientation = orientation;
-        }
-        else {
+        } else {
           throw new Error('Orientation must be specified for half-planes (β=0).');
         }
-      }
-      else{
+      } else {
         this.orientation = isNegativeScalar(beta) ? -1 : 1;
         if (orientation !== undefined && orientation !== this.orientation) {
           throw new Error(`Orientation passed (${orientation}) does not match the sign of β (${beta}).`);
@@ -174,8 +167,8 @@ export class KocikDisk implements KocikDiskLike {
     }
 
     // COORDINATES:
-    // We store `xDot` and `yDot` as Fractions for precision, and we apply the 
-    // orientation to them for consistency with Kocik's original formulation. 
+    // We store `xDot` and `yDot` as Fractions for precision, and we apply the
+    // orientation to them for consistency with Kocik's original formulation.
     // NOTE: This application of orientation occurs in the `fromEuclidean` method.
     if (xDot instanceof Fraction) {
       this.xDot = xDot;
@@ -190,9 +183,9 @@ export class KocikDisk implements KocikDiskLike {
     }
 
     // DEPTH:
-    // Depth is an optional property that can be used for various purposes 
+    // Depth is an optional property that can be used for various purposes
     // (e.g. tracking recursion depth in Apollonian packings).
-    // It does not affect the geometry of the disk, 
+    // It does not affect the geometry of the disk,
     // but it must be a non-negative integer if provided: depth limits compare it.
     if (depth !== undefined && (!Number.isInteger(depth) || depth < 0)) {
       throw new Error('KocikDisk generation depth must be a non-negative integer.');
@@ -205,11 +198,11 @@ export class KocikDisk implements KocikDiskLike {
   // ----------------------------------------------------------------------
   static fromEuclidean(disk: EuclideanDiskInput): KocikDisk {
     /**
-     * Factory method to create a KocikDisk from Euclidean disk parameters. 
-     * This method handles the conversion from Euclidean coordinates and 
-     * radius to the Kocik disk model, including special cases for points 
-     * (r=0) and half-planes (r=Infinity). The orientation is determined 
-     * based on the sign of the radius. The `depth` property is preserved 
+     * Factory method to create a KocikDisk from Euclidean disk parameters.
+     * This method handles the conversion from Euclidean coordinates and
+     * radius to the Kocik disk model, including special cases for points
+     * (r=0) and half-planes (r=Infinity). The orientation is determined
+     * based on the sign of the radius. The `depth` property is preserved
      * if provided, but it does not affect the geometry.
      */
     const x = toScalar(disk.x);
@@ -223,8 +216,7 @@ export class KocikDisk implements KocikDiskLike {
         yDot: y,
         beta: Number.POSITIVE_INFINITY,
       };
-    }
-    else if (!isFiniteScalar(r)) {
+    } else if (!isFiniteScalar(r)) {
       const sign: 1 | -1 = isNegativeScalar(r) ? -1 : 1;
       args = {
         xDot: toFraction(x).mul(sign),
@@ -232,8 +224,7 @@ export class KocikDisk implements KocikDiskLike {
         beta: 0,
         orientation: sign,
       };
-    }
-    else {
+    } else {
       const xFrac = toFraction(x);
       const yFrac = toFraction(y);
       const rFrac = toFraction(r);
@@ -256,7 +247,7 @@ export class KocikDisk implements KocikDiskLike {
   // ----------------------------------------------------------------------
   get gamma(): Fraction {
     // CO-CURVATURE CALCULATION:
-    // For points and half-planes, we set γ = xDot^2 + yDot^2 
+    // For points and half-planes, we set γ = xDot^2 + yDot^2
     // to ensure that the inner product formula still works correctly.
     // TODO: Verify with Kocik...
     const xDotSquared = this.xDot.mul(this.xDot);
@@ -275,14 +266,13 @@ export class KocikDisk implements KocikDiskLike {
     /**
      * A finite normalization factor used for recovering Euclidean-style coordinates.
      * For ordinary disks this is β. For half-planes and points it is set to 1.
-    */
+     */
     if (this.isPoint || this.isHalfPlane) {
       return new Fraction(1);
-    }
-    else {
-      // NOTE: We can safely assert non-null here because 
+    } else {
+      // NOTE: We can safely assert non-null here because
       // specialCaseBeta covers the null case
-      return this.beta!; 
+      return this.beta!;
     }
   }
 
@@ -290,12 +280,11 @@ export class KocikDisk implements KocikDiskLike {
     /**
      * A signed normalization factor used for recovering Euclidean-style coordinates.
      * For disks & half-planes, this is β; for points it is set to 1.
-    */
+     */
     if (!isFiniteBeta(this.beta)) {
       return new Fraction(1);
-    }
-    else {
-      // NOTE: We can safely assert non-null here because 
+    } else {
+      // NOTE: We can safely assert non-null here because
       // `!isFiniteBeta` covers the null case
       return this.beta!;
     }
@@ -319,9 +308,9 @@ export class KocikDisk implements KocikDiskLike {
 
   get r(): Scalar {
     /**
-     * Euclidean radius of the disk, recovered from Kocik coordinates. For ordinary 
-     * disks, this is 1/β. For half-planes, we return ±Infinity based on orientation. 
-     * For points, we return 0. This allows the `toEuclidean` method to produce correct 
+     * Euclidean radius of the disk, recovered from Kocik coordinates. For ordinary
+     * disks, this is 1/β. For half-planes, we return ±Infinity based on orientation.
+     * For points, we return 0. This allows the `toEuclidean` method to produce correct
      * Euclidean disks for all cases.
      */
     if (this.isHalfPlane) {
@@ -329,8 +318,7 @@ export class KocikDisk implements KocikDiskLike {
         return Number.POSITIVE_INFINITY; // Positively oriented half-plane
       }
       return Number.NEGATIVE_INFINITY; // Negatively oriented half-plane
-    }
-    else if (this.isPoint) {
+    } else if (this.isPoint) {
       return new Fraction(0);
     }
     return new Fraction(1).div(this.effectiveBeta);
@@ -338,7 +326,7 @@ export class KocikDisk implements KocikDiskLike {
 
   get isOuter(): boolean {
     /**
-     * A boolean flag indicating whether this disk is an outer disk 
+     * A boolean flag indicating whether this disk is an outer disk
      * (i.e. has negative beta or is a negatively oriented half-plane).
      */
     return this.orientation < 0;
@@ -346,10 +334,10 @@ export class KocikDisk implements KocikDiskLike {
 
   get zDot(): Fraction {
     /**
-     * An auxiliary coordinate used for certain algebraic operations. This is 
+     * An auxiliary coordinate used for certain algebraic operations. This is
      * defined as (β - γ) / 2, and is representative of the z-dimension in the
      * Minkowski embedding of disks. For ordinary disks, this captures the
-     * the inner product formula and other algebraic manipulations. 
+     * the inner product formula and other algebraic manipulations.
      * For points and half-planes, this simplifies to:
      *  TODO
      */
@@ -358,10 +346,10 @@ export class KocikDisk implements KocikDiskLike {
 
   get tDot(): Fraction {
     /**
-     * An auxiliary coordinate used for certain algebraic operations. This is 
+     * An auxiliary coordinate used for certain algebraic operations. This is
      * defined as (β + γ) / 2, and is representative of the t-dimension in the
      * Minkowski embedding of disks. For ordinary disks, this captures the
-     * the inner product formula and other algebraic manipulations. 
+     * the inner product formula and other algebraic manipulations.
      * For points and half-planes, this simplifies to:
      *  TODO
      */
@@ -373,8 +361,8 @@ export class KocikDisk implements KocikDiskLike {
      * A boolean flag indicating whether this disk is a point (i.e. has null β).
      * This is used to optimize certain calculations by avoiding unnecessary divisions.
      */
-  return this.beta === null;
-}
+    return this.beta === null;
+  }
 
   get isHalfPlane(): boolean {
     /**
@@ -385,7 +373,7 @@ export class KocikDisk implements KocikDiskLike {
 
   get isDisk(): boolean {
     /**
-     * A boolean flag indicating whether this disk is an ordinary disk 
+     * A boolean flag indicating whether this disk is an ordinary disk
      * (i.e. has non-zero β).
      */
     return this.beta instanceof Fraction && !this.beta.equals(0);
@@ -393,7 +381,7 @@ export class KocikDisk implements KocikDiskLike {
 
   get geometry(): 'disk' | 'half-plane' | 'point' {
     /**
-     * A string label indicating the geometric type of this disk 
+     * A string label indicating the geometric type of this disk
      * (disk, half-plane, or point).
      */
     if (this.isHalfPlane) return 'half-plane';
@@ -403,7 +391,7 @@ export class KocikDisk implements KocikDiskLike {
 
   get as3Vector(): [Fraction, Fraction, Fraction] {
     /**
-     * A 3D vector representation of the disk's coordinates (xDot, yDot, β) 
+     * A 3D vector representation of the disk's coordinates (xDot, yDot, β)
      * used for certain algebraic operations.
      */
     return [this.xDot, this.yDot, this.vectorBeta];
@@ -411,7 +399,7 @@ export class KocikDisk implements KocikDiskLike {
 
   get as4Vector(): [Fraction, Fraction, Fraction, Fraction] {
     /**
-     * A 4D vector representation of the disk's coordinates (xDot, yDot, β, γ) 
+     * A 4D vector representation of the disk's coordinates (xDot, yDot, β, γ)
      * used for certain algebraic operations, including the inner product formula.
      */
     return [this.xDot, this.yDot, this.vectorBeta, this.gamma];
@@ -419,8 +407,8 @@ export class KocikDisk implements KocikDiskLike {
 
   get asSTVector(): [Fraction, Fraction, Fraction, Fraction] {
     /**
-     * A 4D vector representation of the disk's coordinates (xDot, yDot, zDot, tDot) 
-     * used for certain algebraic operations, including the inner product formula in 
+     * A 4D vector representation of the disk's coordinates (xDot, yDot, zDot, tDot)
+     * used for certain algebraic operations, including the inner product formula in
      * the Minkowski embedding.
      */
     return [this.xDot, this.yDot, this.zDot, this.tDot];
@@ -430,18 +418,13 @@ export class KocikDisk implements KocikDiskLike {
     /**
      * A string key representation of this disk's coordinates, used for hashing and
      * uniqueness checks when generating new disks in Apollonian packings. This key is
-     * constructed from the xDot, yDot, and β coordinates, along with orientation for 
-     * half-planes, to ensure that disks with the same geometry produce the same key. 
+     * constructed from the xDot, yDot, and β coordinates, along with orientation for
+     * half-planes, to ensure that disks with the same geometry produce the same key.
      * For points, we use a special label for β to distinguish them from ordinary disks.
      */
     // Exact strings, so distinct disks can never share a key through rounding.
     const beta = this.isPoint ? 'point' : formatRational(this.vectorBeta);
-    return [
-      formatRational(this.xDot),
-      formatRational(this.yDot),
-      beta,
-      this.orientation,
-    ].join('|');
+    return [formatRational(this.xDot), formatRational(this.yDot), beta, this.orientation].join('|');
   }
 
   // ----------------------------------------------------------------------
@@ -449,13 +432,13 @@ export class KocikDisk implements KocikDiskLike {
   // ----------------------------------------------------------------------
   toEuclideanDisk(): EuclideanDisk {
     /**
-     * Converts this KocikDisk back to a EuclideanDisk representation. 
-     * This method handles the conversion from Kocik coordinates to Euclidean 
-     * coordinates and radius, including special cases for points and half-planes. 
-     * The `depth` property is preserved if it exists, but it does not affect the 
+     * Converts this KocikDisk back to a EuclideanDisk representation.
+     * This method handles the conversion from Kocik coordinates to Euclidean
+     * coordinates and radius, including special cases for points and half-planes.
+     * The `depth` property is preserved if it exists, but it does not affect the
      * geometry of the resulting Euclidean disk.
      */
-    let result: EuclideanDisk = {
+    const result: EuclideanDisk = {
       x: this.x,
       y: this.y,
       r: this.r,
@@ -468,14 +451,14 @@ export class KocikDisk implements KocikDiskLike {
 
   toPackingDisk(parentFace?: string): PackingDisk {
     /**
-     * Converts this KocikDisk to a PackingDisk representation used in the 
-     * Apollonian packing graph. This method extracts the xDot, yDot, and β 
-     * coordinates, along with orientation for half-planes, to create a PackingDisk 
-     * object. The `depth` property is preserved if it exists. The `parentFace` 
-     * parameter can be used to set the parent face of the disk in the packing graph, 
+     * Converts this KocikDisk to a PackingDisk representation used in the
+     * Apollonian packing graph. This method extracts the xDot, yDot, and β
+     * coordinates, along with orientation for half-planes, to create a PackingDisk
+     * object. The `depth` property is preserved if it exists. The `parentFace`
+     * parameter can be used to set the parent face of the disk in the packing graph,
      * but it does not affect the geometry of the disk.
      */
-    let result: PackingDisk = {
+    const result: PackingDisk = {
       xDot: formatRational(this.xDot),
       yDot: formatRational(this.yDot),
       beta: this.isPoint ? 'Infinity' : formatRational(this.vectorBeta),
@@ -518,7 +501,11 @@ export class KocikDisk implements KocikDiskLike {
 
     const { xDot, yDot, beta, orientation, depth } = value as Record<string, unknown>;
 
-    for (const [name, field] of [['xDot', xDot], ['yDot', yDot], ['beta', beta]] as const) {
+    for (const [name, field] of [
+      ['xDot', xDot],
+      ['yDot', yDot],
+      ['beta', beta],
+    ] as const) {
       if (typeof field !== 'string') {
         throw new Error(`Serialized KocikDisk field \`${name}\` must be a rational string.`);
       }
@@ -552,7 +539,7 @@ export class KocikDisk implements KocikDiskLike {
     const newXDot = this.xDot.add(other.xDot);
     const newYDot = this.yDot.add(other.yDot);
     const newBeta = this.vectorBeta.add(other.vectorBeta);
-    let args: KocikDiskData = {
+    const args: KocikDiskData = {
       xDot: newXDot,
       yDot: newYDot,
       beta: newBeta,
@@ -571,15 +558,17 @@ export class KocikDisk implements KocikDiskLike {
     const [x1, y1, b1, g1] = this.as4Vector;
     const [x2, y2, b2, g2] = other.as4Vector;
 
-    return x1.mul(x2).add(y1.mul(y2))
-          .sub(b1.mul(g2).add(g1.mul(b2)).div(2));
+    return x1
+      .mul(x2)
+      .add(y1.mul(y2))
+      .sub(b1.mul(g2).add(g1.mul(b2)).div(2));
   }
 
   invert(inversionCircle: KocikDisk): KocikDisk {
     /**
-     * Inverts this disk in the given inversion circle. 
+     * Inverts this disk in the given inversion circle.
      * This is a geometric transformation that maps
-     * points inside the inversion circle to points outside 
+     * points inside the inversion circle to points outside
      * and vice versa, while preserving the space of disks.
      */
     let newBeta: Scalar;
@@ -599,7 +588,7 @@ export class KocikDisk implements KocikDiskLike {
     }
 
     if (isZeroScalar(newBeta)) {
-      // TODO: Handle the case where the new beta is zero, 
+      // TODO: Handle the case where the new beta is zero,
       // which would correspond to a half-plane & thus requires
       // specifying an orientation.
       throw new Error('Inversion resulted in a half-plane, but orientation handling is not implemented yet.');
@@ -644,17 +633,17 @@ export class KocikDisk implements KocikDiskLike {
     // A point has no radius; only its position scales.
     const moved = this.isPoint
       ? new KocikDisk({
-        xDot: shifted.xDot.mul(factorFrac),
-        yDot: shifted.yDot.mul(factorFrac),
-        beta: Number.POSITIVE_INFINITY,
-        depth: this.depth,
-      })
+          xDot: shifted.xDot.mul(factorFrac),
+          yDot: shifted.yDot.mul(factorFrac),
+          beta: Number.POSITIVE_INFINITY,
+          depth: this.depth,
+        })
       : new KocikDisk({
-        xDot: shifted.xDot.mul(sign),
-        yDot: shifted.yDot.mul(sign),
-        beta: shifted.vectorBeta.div(factorFrac.abs()),
-        depth: this.depth,
-      });
+          xDot: shifted.xDot.mul(sign),
+          yDot: shifted.yDot.mul(sign),
+          beta: shifted.vectorBeta.div(factorFrac.abs()),
+          depth: this.depth,
+        });
 
     return moved.translate(cx, cy);
   }
@@ -705,7 +694,7 @@ export class KocikDisk implements KocikDiskLike {
     const newXDot = this.xDot.sub(other.xDot);
     const newYDot = this.yDot.sub(other.yDot);
     const newBeta = this.vectorBeta.sub(other.vectorBeta);
-    let args: KocikDiskData = {
+    const args: KocikDiskData = {
       xDot: newXDot,
       yDot: newYDot,
       beta: newBeta,
@@ -718,17 +707,17 @@ export class KocikDisk implements KocikDiskLike {
 
   translate(dx: ScalarInput, dy: ScalarInput): KocikDisk {
     /**
-     * Translates the disk by a given offset (dx, dy). This is a geometric 
-     * operation that moves the disk in the plane without changing its size 
-     * or orientation. The translation is applied to the xDot and yDot 
-     * coordinates, while the beta remains unchanged since translation does 
+     * Translates the disk by a given offset (dx, dy). This is a geometric
+     * operation that moves the disk in the plane without changing its size
+     * or orientation. The translation is applied to the xDot and yDot
+     * coordinates, while the beta remains unchanged since translation does
      * not affect the curvature of the disk.
      */
-    let dxFrac = toFraction(dx).mul(this.effectiveBeta);
+    const dxFrac = toFraction(dx).mul(this.effectiveBeta);
     const dyFrac = toFraction(dy).mul(this.effectiveBeta);
 
-    let newXDot;
-    let newYDot;
+    let newXDot: Fraction;
+    let newYDot: Fraction;
     if (this.isHalfPlane && this.orientation < 0) {
       newXDot = this.xDot.neg().add(dxFrac);
       newYDot = this.yDot.neg().add(dyFrac);
@@ -736,7 +725,7 @@ export class KocikDisk implements KocikDiskLike {
       newXDot = this.xDot.add(dxFrac);
       newYDot = this.yDot.add(dyFrac);
     }
-        
+
     let newBeta: Scalar; // Translation does not change beta
     if (this.isPoint) {
       newBeta = Number.POSITIVE_INFINITY; // Points remain points under translation
@@ -767,7 +756,7 @@ export class KocikDisk implements KocikDiskLike {
   isTangentTo(other: KocikDisk): boolean {
     if (this.isPoint || other.isPoint) {
       // For points, we treat tangency as a special case where the inner product is zero,
-      // since points can be considered tangent to disks if they lie on the disk's 
+      // since points can be considered tangent to disks if they lie on the disk's
       // boundary, they are also perpendicular to the disk.
       return this.isPerpendicularTo(other);
     }
@@ -789,5 +778,4 @@ export class KocikDisk implements KocikDiskLike {
       y: addResult.yDot.div(addResult.vectorBeta),
     };
   }
-
 }

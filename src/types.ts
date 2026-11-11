@@ -10,22 +10,22 @@ export type ScalarInput = Scalar | RationalString;
 // GEOMETRY
 // ------------------------------------------------------------------------
 export interface Point {
-  x: Fraction
-  y: Fraction
-};
+  x: Fraction;
+  y: Fraction;
+}
 
 /** What `KocikDisk.fromEuclidean` accepts: a EuclideanDisk, or one written with rational strings. */
 export interface EuclideanDiskInput {
-  x: ScalarInput
-  y: ScalarInput
+  x: ScalarInput;
+  y: ScalarInput;
   /** Signed radius; see EuclideanDisk. */
-  r: ScalarInput
-  depth?: number
+  r: ScalarInput;
+  depth?: number;
 }
 
 export interface EuclideanDisk {
-  x: Scalar
-  y: Scalar
+  x: Scalar;
+  y: Scalar;
   /**
    * Signed radius.
    * Positive values represent inner disks.
@@ -33,21 +33,20 @@ export interface EuclideanDisk {
    * ±Infinity represents oriented half-planes.
    * Zero represents a point.
    */
-  r: Scalar
-  depth?: number
+  r: Scalar;
+  depth?: number;
 }
-
 
 // ------------------------------------------------------------------------
 // DISKS
 // ------------------------------------------------------------------------
 export interface KocikDiskData {
-  xDot: ScalarInput
-  yDot: ScalarInput
+  xDot: ScalarInput;
+  yDot: ScalarInput;
   /** "Infinity" (or the number) marks a point. */
-  beta: ScalarInput
-  orientation?: 1 | -1
-  depth?: number
+  beta: ScalarInput;
+  orientation?: 1 | -1;
+  depth?: number;
 }
 
 export interface KocikDiskLike {
@@ -70,13 +69,11 @@ export interface PackingDisk {
   parentFace?: string;
 }
 
-
 /**
  * What `JSON.stringify(kocikDisk)` writes and `KocikDisk.fromJSON` reads:
  * exact rational strings, with `orientation` present only for a half-plane.
  */
 export type KocikDiskJSON = Omit<PackingDisk, 'parentFace'>;
-
 
 // ------------------------------------------------------------------------
 // PACKING
@@ -122,7 +119,6 @@ export interface ApollonianPackingOptions {
   trackProcessedFaces?: boolean;
 }
 
-
 /**
  * The saved state of a packing: what `ApollonianPacking.toJSON` writes and
  * `ApollonianPacking.fromJSON` reads. `edges` and `processedFaces` are null
@@ -141,7 +137,6 @@ export interface ApollonianPackingJSON {
   maxDepth?: number;
   maxCurvature?: RationalString;
 }
-
 
 // ------------------------------------------------------------------------
 // GENERATION

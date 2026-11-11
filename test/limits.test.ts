@@ -16,8 +16,8 @@ import {
   ApollonianPacking,
   DEFAULT_MAX_DISKS,
   Fraction,
-  MAX_RATIONAL_LENGTH,
   formatRational,
+  MAX_RATIONAL_LENGTH,
   parseRational,
   processPackingFaces,
 } from '../src';
@@ -29,8 +29,7 @@ const windowSeed: KocikDiskData[] = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WIN
 const OVER_LIMIT = /limit is 1024/;
 const powerOfTen = (exponent: number) => `1${'0'.repeat(exponent)}`;
 const tiny = `1/${powerOfTen(600)}`;
-const sortedKeys = (packing: ApollonianPacking) =>
-  packing.kocikDisks.map((disk) => disk.packingDiskKey).sort();
+const sortedKeys = (packing: ApollonianPacking) => packing.kocikDisks.map((disk) => disk.packingDiskKey).sort();
 const sortedDisks = (packing: ApollonianPacking) =>
   packing.disks.map((disk) => [disk.xDot, disk.yDot, disk.beta, disk.depth].join(' ')).sort();
 const AT_CEILING = /limit of 10 disks/;
@@ -84,9 +83,7 @@ describe('inputs over the limit', () => {
 
   it('are refused in a worker result, and nothing from that result is merged', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
-    const result: PackingWorkerResult = JSON.parse(
-      JSON.stringify(processPackingFaces(packing.takeWorkerJob())),
-    );
+    const result: PackingWorkerResult = JSON.parse(JSON.stringify(processPackingFaces(packing.takeWorkerJob())));
     // Only the last candidate is bad, so the earlier ones would merge first.
     const lastProposal = result.proposals[result.proposals.length - 1];
     lastProposal.candidates[lastProposal.candidates.length - 1].xDot = powerOfTen(1100);
@@ -209,8 +206,9 @@ describe('the ceiling on the number of disks', () => {
   });
 
   it('refuses more seed disks than the ceiling', () => {
-    expect(() => new ApollonianPacking(windowSeed, { maxDisks: 3 }))
-      .toThrow(/4 seed disks is more than the limit of 3/);
+    expect(() => new ApollonianPacking(windowSeed, { maxDisks: 3 })).toThrow(
+      /4 seed disks is more than the limit of 3/,
+    );
   });
 
   it.each([0, -1, 1.5, Number.NaN])('rejects a ceiling of %s', (maxDisks) => {
@@ -218,8 +216,7 @@ describe('the ceiling on the number of disks', () => {
 
     expect(() => new ApollonianPacking(windowSeed, { maxDisks })).toThrow(message);
     expect(() => new ApollonianPacking(windowSeed).generate({ maxDepth: 1, maxDisks })).toThrow(message);
-    expect(() => ApollonianPacking.fromJSON(new ApollonianPacking(windowSeed).toJSON(), { maxDisks }))
-      .toThrow(message);
+    expect(() => ApollonianPacking.fromJSON(new ApollonianPacking(windowSeed).toJSON(), { maxDisks })).toThrow(message);
   });
 });
 
@@ -239,8 +236,9 @@ describe('restoring a packing larger than the ceiling', () => {
     const source = saved({ maxDepth: 2 });
 
     expect(source.toJSON()).not.toHaveProperty('maxDisks');
-    expect(() => ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 10 }))
-      .toThrow(/has 20 disks, more than the limit of 10/);
+    expect(() => ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 10 })).toThrow(
+      /has 20 disks, more than the limit of 10/,
+    );
     expect(ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 20 }).numDisks).toBe(20);
   });
 
@@ -316,7 +314,6 @@ describe('restoring a packing larger than the ceiling', () => {
   it('will not cut into the seed disks', () => {
     const source = saved({ maxDepth: 2 });
 
-    expect(() => ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 3, truncate: true }))
-      .toThrow(/seed disk/);
+    expect(() => ApollonianPacking.fromJSON(source.toJSON(), { maxDisks: 3, truncate: true })).toThrow(/seed disk/);
   });
 });

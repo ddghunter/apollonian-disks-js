@@ -1,6 +1,7 @@
 // Type-checks the published CommonJS declarations (dist/index.d.ts).
-import { ApollonianPacking, Fraction, KocikDisk } from 'apollonian-disks';
+
 import type { KocikDiskData, PackingDisk, PackingEdge } from 'apollonian-disks';
+import { ApollonianPacking, Fraction, KocikDisk } from 'apollonian-disks';
 
 const seed: KocikDiskData[] = [
   { xDot: 0, yDot: 0, beta: -1 },

@@ -3,13 +3,12 @@ import { Fraction, parseRational } from '../fraction';
 
 import type { Scalar, ScalarInput } from '../types';
 
-export { 
-  scalarEqual, 
-  assertFinite, 
-  assertNonZero, 
-  assertPositive, 
-  assertNonNegative, 
+export {
+  assertFinite,
   assertNegative,
+  assertNonNegative,
+  assertNonZero,
+  assertPositive,
   isFiniteBeta,
   isFiniteScalar,
   isNegativeBeta,
@@ -19,6 +18,7 @@ export {
   isNonPositiveScalar,
   isZeroBeta,
   isZeroScalar,
+  scalarEqual,
 } from './validation';
 
 export function toFraction(value: ScalarInput): Fraction {
@@ -50,8 +50,8 @@ export function toScalar(value: ScalarInput): Scalar {
 
   if (typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value)) {
     throw new Error(
-      `The number ${value} is not an exact input; pass a safe integer, a Fraction, `
-      + 'or a rational string such as "1/10".',
+      `The number ${value} is not an exact input; pass a safe integer, a Fraction, ` +
+        'or a rational string such as "1/10".',
     );
   }
 

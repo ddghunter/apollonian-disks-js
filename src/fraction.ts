@@ -32,8 +32,8 @@ const RATIONAL_PATTERN = /^(-?\d+)(?:\/(\d+))?$/;
 function assertWithinLimit(length: number): void {
   if (length > MAX_RATIONAL_LENGTH) {
     throw new Error(
-      `An exact value is ${length} characters long; the limit is ${MAX_RATIONAL_LENGTH}. `
-      + 'Values this long usually come from applying many transforms in a row.',
+      `An exact value is ${length} characters long; the limit is ${MAX_RATIONAL_LENGTH}. ` +
+        'Values this long usually come from applying many transforms in a row.',
     );
   }
 }
@@ -46,9 +46,7 @@ export function parseRational(text: string): Fraction {
   const denominator = match?.[2] === undefined ? 1n : BigInt(match[2]);
 
   if (!match || denominator === 0n) {
-    throw new Error(
-      `"${text}" is not an exact rational; expected an integer or numerator/denominator such as "-7/3".`,
-    );
+    throw new Error(`"${text}" is not an exact rational; expected an integer or numerator/denominator such as "-7/3".`);
   }
 
   return new Fraction(BigInt(match[1]), denominator);

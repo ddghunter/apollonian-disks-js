@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { KocikDisk } from '../src/disks';
-import {
-  ApollonianPacking,
-  PackingEdgeStore,
-  PendingFaceStore,
-  ProcessedFaceStore,
-} from '../src/packing';
+import { ApollonianPacking, PackingEdgeStore, PendingFaceStore, ProcessedFaceStore } from '../src/packing';
 import type { KocikDiskData, PackingDisk } from '../src/types';
 import { WINDOW_LEFT, WINDOW_MAIN, WINDOW_RIGHT, WINDOW_TOP } from './data';
 
@@ -22,8 +17,12 @@ describe('stored records cannot be changed by readers', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });
     const original: PackingDisk = { ...packing.disks[0] };
 
-    expect(() => { writable(packing.disks[0]).beta = '99'; }).toThrow(TypeError);
-    expect(() => { writable(packing.disks[0]).xDot = '99'; }).toThrow(TypeError);
+    expect(() => {
+      writable(packing.disks[0]).beta = '99';
+    }).toThrow(TypeError);
+    expect(() => {
+      writable(packing.disks[0]).xDot = '99';
+    }).toThrow(TypeError);
 
     expect(packing.disks[0]).toEqual(original);
     expect(packing.has(original)).toBe(true);
@@ -45,9 +44,15 @@ describe('stored records cannot be changed by readers', () => {
     });
     packing.generateBatch({ faceLimit: 1 });
 
-    expect(() => { writable(packing.edges[0])[0] = 99; }).toThrow(TypeError);
-    expect(() => { writable(packing.pendingFaces[0])[0] = 99; }).toThrow(TypeError);
-    expect(() => { writable(packing.processedFaces[0])[3] = 99; }).toThrow(TypeError);
+    expect(() => {
+      writable(packing.edges[0])[0] = 99;
+    }).toThrow(TypeError);
+    expect(() => {
+      writable(packing.pendingFaces[0])[0] = 99;
+    }).toThrow(TypeError);
+    expect(() => {
+      writable(packing.processedFaces[0])[3] = 99;
+    }).toThrow(TypeError);
 
     expect(packing.edges).toContainEqual([0, 1]);
   });
@@ -94,7 +99,10 @@ describe('ProcessedFaceStore', () => {
     expect(store.add(0, 1, 2, 4)).toBe(true);
     expect(store.add(1, 2, 0, 3)).toBe(false);
 
-    expect(store.all).toEqual([[0, 1, 2, 3], [0, 1, 2, 4]]);
+    expect(store.all).toEqual([
+      [0, 1, 2, 3],
+      [0, 1, 2, 4],
+    ]);
     expect(store.childrenOf(1, 0, 2)).toEqual([3, 4]);
     expect(store.has(2, 1, 0)).toBe(true);
     expect(store.has(0, 1, 3)).toBe(false);
@@ -107,7 +115,10 @@ describe('ProcessedFaceStore', () => {
     shallow.generate();
 
     expect(shallow.numDisks).toBe(5);
-    expect(shallow.processedFaces).toEqual([[0, 1, 2, 3], [0, 1, 2, 4]]);
+    expect(shallow.processedFaces).toEqual([
+      [0, 1, 2, 3],
+      [0, 1, 2, 4],
+    ]);
 
     // 2 * 3^(n-1) new disks at depth n: 2 + 6 + 18 + 54 + 162 = 242.
     const deep = new ApollonianPacking(threeSeed, { maxDepth: 5, trackProcessedFaces: true });

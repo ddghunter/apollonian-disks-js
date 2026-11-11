@@ -1,32 +1,20 @@
 // test/disk.test.ts
 
 import Fraction from 'fraction.js';
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { KocikDisk } from '../src/disks';
+import { DISK_NORM, DISK_PERPENDICULAR, DISK_POINT_CENTER, EPSILON } from '../src/settings';
+import type { EuclideanDisk, KocikDiskData, Scalar } from '../src/types';
+import { isFiniteBeta, isFiniteScalar, isNegativeBeta, isNonNegativeBeta, scalarEqual } from '../src/utils';
 import {
-  DISK_NORM,
-  DISK_PERPENDICULAR,
-  DISK_POINT_CENTER,
-  EPSILON
-} from '../src/settings';
-import type { EuclideanDisk, KocikDiskData, Point, Scalar } from '../src/types';
-import { 
-  isFiniteBeta,
-  isFiniteScalar,
-  isNegativeBeta,
-  isNonNegativeBeta,
-  scalarEqual,
-} from '../src/utils';
-import { 
-  WINDOW_MAIN, 
-  WINDOW_LEFT, 
-  WINDOW_RIGHT, 
-  WINDOW_TOP, 
   WINDOW_BOTTOM,
+  WINDOW_LEFT,
   WINDOW_LEFT_RIGHT_TOP_CONJUGATE,
- } from './data';
-
+  WINDOW_MAIN,
+  WINDOW_RIGHT,
+  WINDOW_TOP,
+} from './data';
 
 // ------------------------------------------------------------------------
 // CONSTANTS
@@ -47,18 +35,17 @@ const UNIT_DISK: KocikDisk = new KocikDisk({
 });
 
 type EuclideanDiskTest = {
-  x: Fraction,
-  y: Fraction,
-  r: Fraction,
-}
+  x: Fraction;
+  y: Fraction;
+  r: Fraction;
+};
 
 // ------------------------------------------------------------------------
 // HELPER FUNCTIONS
 // ------------------------------------------------------------------------
 // Test-side conversion that, unlike the library's, accepts decimal numbers
 // so approximate expectations such as 0.4 can be written directly.
-const toFraction = (value: Scalar): Fraction =>
-  value instanceof Fraction ? value : new Fraction(value);
+const toFraction = (value: Scalar): Fraction => (value instanceof Fraction ? value : new Fraction(value));
 
 // A random rational with three decimal places, as an exact Fraction.
 const randomRational = (min: number, max: number): Fraction =>
@@ -124,10 +111,7 @@ function expectThrows(fn: () => void, message: string) {
   expect(fn).toThrow(message);
 }
 
-function invertEuclideanDisk(
-  disk: EuclideanDiskTest,
-  inversionCircle: EuclideanDiskTest,
-): EuclideanDiskTest {
+function invertEuclideanDisk(disk: EuclideanDiskTest, inversionCircle: EuclideanDiskTest): EuclideanDiskTest {
   const dx = disk.x.sub(inversionCircle.x);
   const dy = disk.y.sub(inversionCircle.y);
 
@@ -147,37 +131,49 @@ function invertEuclideanDisk(
   };
 }
 
-
 // ------------------------------------------------------------------------
 // TESTS
 // ------------------------------------------------------------------------
 describe('KocikDisk basic checks', () => {
   it('throws for non-finite xDot', () => {
-    expectThrows(() => new KocikDisk({ xDot: Number.NaN, yDot: 1, beta: 2 }), 'KocikDisk center x-coordinate must be a finite number.');
+    expectThrows(
+      () => new KocikDisk({ xDot: Number.NaN, yDot: 1, beta: 2 }),
+      'KocikDisk center x-coordinate must be a finite number.',
+    );
   });
 
   it('throws for non-finite yDot', () => {
-    expectThrows(() => new KocikDisk({ xDot: 1, yDot: Number.NaN, beta: 2 }), 'KocikDisk center y-coordinate must be a finite number.');
+    expectThrows(
+      () => new KocikDisk({ xDot: 1, yDot: Number.NaN, beta: 2 }),
+      'KocikDisk center y-coordinate must be a finite number.',
+    );
   });
 
   it('throws for invalid orientation', () => {
-    // @ts-expect-error
-    expectThrows(() => new KocikDisk({ xDot: 1, yDot: 1, beta: 0, orientation: 2 }), 'Orientation must be either 1 or -1, passed: 2.');
+    expectThrows(
+      // @ts-expect-error orientation 2 is outside the type on purpose
+      () => new KocikDisk({ xDot: 1, yDot: 1, beta: 0, orientation: 2 }),
+      'Orientation must be either 1 or -1, passed: 2.',
+    );
   });
 
   it('throws for mismatched orientation', () => {
-    expectThrows(() => new KocikDisk({ xDot: 1, yDot: 1, beta: -2, orientation: 1 }), 'Orientation passed (1) does not match the sign of β (-2).');
+    expectThrows(
+      () => new KocikDisk({ xDot: 1, yDot: 1, beta: -2, orientation: 1 }),
+      'Orientation passed (1) does not match the sign of β (-2).',
+    );
   });
 
   it('throws for negative depth', () => {
-    expect(() =>
-      new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth: -1 })
-    ).toThrow('KocikDisk generation depth must be a non-negative integer.');
+    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth: -1 })).toThrow(
+      'KocikDisk generation depth must be a non-negative integer.',
+    );
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5])('throws for a depth of %s', (depth) => {
-    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth }))
-      .toThrow('KocikDisk generation depth must be a non-negative integer.');
+    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth })).toThrow(
+      'KocikDisk generation depth must be a non-negative integer.',
+    );
   });
 
   it('accepts a non-negative depth', () => {
@@ -189,25 +185,19 @@ describe('KocikDisk basic checks', () => {
   });
 
   it('accepts zero radius for points', () => {
-    expect(() =>
-      KocikDisk.fromEuclidean({ x: 0, y: 0, r: 0 })
-    ).not.toThrow();
+    expect(() => KocikDisk.fromEuclidean({ x: 0, y: 0, r: 0 })).not.toThrow();
   });
 
   it('accepts infinite radius for half-planes', () => {
-    expect(() =>
-      KocikDisk.fromEuclidean({ x: 0, y: 0, r: Number.POSITIVE_INFINITY })
-    ).not.toThrow();
+    expect(() => KocikDisk.fromEuclidean({ x: 0, y: 0, r: Number.POSITIVE_INFINITY })).not.toThrow();
   });
 
   it('accepts infinite beta for points', () => {
-    expect(() =>
-      new KocikDisk({ xDot: 1, yDot: 2, beta: Number.POSITIVE_INFINITY })).not.toThrow();
+    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: Number.POSITIVE_INFINITY })).not.toThrow();
   });
 
   it('accepts zero beta for half-planes', () => {
-    expect(() =>
-      new KocikDisk({ xDot: 1, yDot: 2, beta: 0, orientation: -1 })).not.toThrow();
+    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: 0, orientation: -1 })).not.toThrow();
   });
 
   it('sets orientation based on beta sign for finite disks', () => {
@@ -238,11 +228,9 @@ describe('KocikDisk basic checks', () => {
       const x = randomRational(-5000, 5000);
       const y = randomRational(-5000, 5000);
       const r = randomRational(100, 5100);
-      const isOuter: boolean = Math.random() < 0.5;
-      const sign: 1 | -1 = isOuter ? -1 : 1;
 
-      const disk: EuclideanDisk = {x, y, r};
-      
+      const disk: EuclideanDisk = { x, y, r };
+
       const k = KocikDisk.fromEuclidean(disk);
 
       const xDot: Fraction = new Fraction(x).div(r);
@@ -263,8 +251,8 @@ describe('KocikDisk basic checks', () => {
   it('computes zDot and tDot correctly', () => {
     const k = new KocikDisk({ xDot: 2, yDot: 3, beta: 4 });
 
-    expectClose(k.zDot, (k.vectorBeta.sub(k.gamma)).div(2));
-    expectClose(k.tDot, (k.vectorBeta.add(k.gamma)).div(2));
+    expectClose(k.zDot, k.vectorBeta.sub(k.gamma).div(2));
+    expectClose(k.tDot, k.vectorBeta.add(k.gamma).div(2));
   });
 
   it('returns the expected 3-vector', () => {
@@ -370,7 +358,7 @@ describe('KocikDisk conversions', () => {
 
   it('handles many random disks', () => {
     for (let i = 0; i < 100; i++) {
-      const isOuter: boolean = Math.random() < 0.5
+      const isOuter: boolean = Math.random() < 0.5;
       const sign: 1 | -1 = isOuter ? -1 : 1;
       const disk: EuclideanDisk = {
         x: randomRational(-5000, 5000),
@@ -490,7 +478,7 @@ describe('KocikDisk conversions', () => {
   it('includes depth in JSON when present', () => {
     const k = new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth: 4 });
     const json = k.toJSON();
-    
+
     expect(json.xDot).toBe('1');
     expect(json.yDot).toBe('2');
     expect(json.beta).toBe('3');
@@ -557,8 +545,7 @@ describe('KocikDisk special-cases', () => {
       expect(k.r).toBe(0);
     } else if (k.r instanceof Fraction) {
       expect(k.r).toEqual({ s: 1n, n: 0n, d: 1n });
-    }
-    else {
+    } else {
       throw new Error('Invalid radius type.');
     }
   });
@@ -589,9 +576,9 @@ describe('KocikDisk special-cases', () => {
   });
 
   it('throws when half-plane orientation is omitted', () => {
-    expect(() =>
-      new KocikDisk({ xDot: 1, yDot: 2, beta: 0 })
-    ).toThrow('Orientation must be specified for half-planes (β=0).');
+    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: 0 })).toThrow(
+      'Orientation must be specified for half-planes (β=0).',
+    );
   });
 });
 
@@ -715,9 +702,7 @@ describe('KocikDisk.add', () => {
       beta: new Fraction(-1),
     });
 
-    expect(() => a.add(b)).toThrow(
-      'Orientation must be specified for half-planes (β=0).'
-    );
+    expect(() => a.add(b)).toThrow('Orientation must be specified for half-planes (β=0).');
   });
 });
 
@@ -726,11 +711,9 @@ describe('KocikDisk.innerProduct', () => {
     const k1 = new KocikDisk(WINDOW_LEFT);
     const k2 = new KocikDisk(WINDOW_RIGHT);
 
-    expectClose(k1.innerProduct(k2),
-      k1.xDot.mul(k2.xDot)
-      .add(k1.yDot.mul(k2.yDot))
-      .add(k1.zDot.mul(k2.zDot))
-      .sub(k1.tDot.mul(k2.tDot))
+    expectClose(
+      k1.innerProduct(k2),
+      k1.xDot.mul(k2.xDot).add(k1.yDot.mul(k2.yDot)).add(k1.zDot.mul(k2.zDot)).sub(k1.tDot.mul(k2.tDot)),
     );
   });
 
@@ -754,9 +737,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -783,9 +764,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -812,9 +791,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -841,9 +818,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -870,9 +845,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -903,9 +876,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -936,9 +907,7 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
 
     expect(inverted.xDot.equals(disk.xDot)).toBe(true);
     expect(inverted.yDot.equals(disk.yDot)).toBe(true);
@@ -969,10 +938,8 @@ describe('KocikDisk.invert', () => {
 
     const inverted = disk.invert(inversionCircle);
 
-    const expectedBeta = disk.gamma
-      .mul(inversionCircle.vectorBeta)
-      .mul(inversionCircle.vectorBeta);
-    
+    const expectedBeta = disk.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
+
     expect(inverted.xDot.equals(disk.xDot)).toBe(false);
     expect(inverted.yDot.equals(disk.yDot)).toBe(false);
     expect(inverted.vectorBeta.equals(expectedBeta)).toBe(true);
@@ -1039,7 +1006,7 @@ describe('KocikDisk.invert', () => {
     });
 
     expect(() => disk.invert(inversionCircle)).toThrow(
-      'Inversion resulted in a half-plane, but orientation handling is not implemented yet.'
+      'Inversion resulted in a half-plane, but orientation handling is not implemented yet.',
     );
   });
 });
@@ -1080,8 +1047,7 @@ describe('KocikDisk.invert (Kocik Chapter 8)', () => {
     return count;
   }
 
-  const windowSeed = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP]
-    .map((data) => new KocikDisk(data));
+  const windowSeed = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP].map((data) => new KocikDisk(data));
 
   it('solves Problem 5: two tangent unit circles inverted through each other', () => {
     // A: center (1, 1), r = 1.  B: center (3, 1), r = 1.
@@ -1144,7 +1110,7 @@ describe('KocikDisk.invert (Kocik Chapter 8)', () => {
     const disk = euclid(5, 2, 3);
 
     expect(() => disk.invert(inversionCircle)).toThrow(
-      'Inversion resulted in a half-plane, but orientation handling is not implemented yet.'
+      'Inversion resulted in a half-plane, but orientation handling is not implemented yet.',
     );
   });
 
@@ -1410,9 +1376,7 @@ describe('KocikDisk.sub', () => {
       beta: new Fraction(3),
     });
 
-    expect(() => a.sub(b)).toThrow(
-      'Orientation must be specified for half-planes (β=0).'
-    );
+    expect(() => a.sub(b)).toThrow('Orientation must be specified for half-planes (β=0).');
   });
 });
 
@@ -1539,7 +1503,7 @@ describe('KocikDisk geometric consistency', () => {
     expect(k.isHalfPlane).toBe(false);
     expect(k.isPoint).toBe(false);
     expect(k.geometry).toBe('disk');
-  })
+  });
 
   it('classifies a half-plane', () => {
     const k = new KocikDisk({ xDot: 1, yDot: 2, beta: 0, orientation: -1 });
@@ -1547,7 +1511,7 @@ describe('KocikDisk geometric consistency', () => {
     expect(k.isHalfPlane).toBe(true);
     expect(k.isPoint).toBe(false);
     expect(k.geometry).toBe('half-plane');
-  })
+  });
 
   it('classifies a point', () => {
     const k = new KocikDisk({ xDot: 1, yDot: 2, beta: Number.POSITIVE_INFINITY });
@@ -1555,7 +1519,7 @@ describe('KocikDisk geometric consistency', () => {
     expect(k.isHalfPlane).toBe(false);
     expect(k.isPoint).toBe(true);
     expect(k.geometry).toBe('point');
-  })
+  });
 
   it('perpendicular disks', () => {
     const k1 = new KocikDisk({ xDot: 0, yDot: 0, beta: 1 });
@@ -1577,7 +1541,6 @@ describe('KocikDisk geometric consistency', () => {
 
     expect(halfPlane.isTangentTo(disk)).toBe(true);
   });
-
 
   it('tangent point & disk indentified correctly', () => {
     let point = new KocikDisk({ xDot: 1, yDot: 0, beta: Number.POSITIVE_INFINITY });

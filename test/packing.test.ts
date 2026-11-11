@@ -1,41 +1,22 @@
-import Fraction from 'fraction.js';
 import { describe, expect, it } from 'vitest';
 
 import { KocikDisk } from '../src/disks';
 import { ApollonianPacking, processPackingFaces } from '../src/packing';
 import type { KocikDiskData } from '../src/types';
-import {
-  WINDOW_LEFT,
-  WINDOW_LEFT_RIGHT_TOP_CONJUGATE,
-  WINDOW_MAIN,
-  WINDOW_RIGHT,
-  WINDOW_TOP,
-} from './data';
+import { WINDOW_LEFT, WINDOW_LEFT_RIGHT_TOP_CONJUGATE, WINDOW_MAIN, WINDOW_RIGHT, WINDOW_TOP } from './data';
 
 function diskKey(disk: KocikDisk): string {
-  return [
-    disk.xDot.toFraction(),
-    disk.yDot.toFraction(),
-    disk.vectorBeta.toFraction(),
-  ].join('|');
+  return [disk.xDot.toFraction(), disk.yDot.toFraction(), disk.vectorBeta.toFraction()].join('|');
 }
 
-function expectPackingContains(
-  packing: ApollonianPacking,
-  expected: KocikDiskData,
-) {
+function expectPackingContains(packing: ApollonianPacking, expected: KocikDiskData) {
   const expectedDisk = new KocikDisk(expected);
   const keys = new Set(packing.kocikDisks.map(diskKey));
   expect(keys.has(diskKey(expectedDisk))).toBe(true);
 }
 
 describe('ApollonianPacking', () => {
-  const windowSeed = [
-    WINDOW_MAIN,
-    WINDOW_LEFT,
-    WINDOW_RIGHT,
-    WINDOW_TOP,
-  ];
+  const windowSeed = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP];
 
   it('stores exact rational-string PackingDisk records rather than KocikDisk instances', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDepth: 1 });

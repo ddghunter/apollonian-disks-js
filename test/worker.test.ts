@@ -8,13 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { KocikDisk } from '../src/disks';
 import { ApollonianPacking, processPackingFaces } from '../src/packing';
 import type { KocikDiskData, PackingWorkerJob, PackingWorkerResult } from '../src/types';
-import {
-  WINDOW_BOTTOM,
-  WINDOW_LEFT,
-  WINDOW_MAIN,
-  WINDOW_RIGHT,
-  WINDOW_TOP,
-} from './data';
+import { WINDOW_BOTTOM, WINDOW_LEFT, WINDOW_MAIN, WINDOW_RIGHT, WINDOW_TOP } from './data';
 
 const windowSeed: KocikDiskData[] = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP];
 const sortedDisks = (packing: ApollonianPacking) =>
@@ -66,7 +60,7 @@ describe('in-flight accounting', () => {
     direct.generate();
 
     const viaJobs = new ApollonianPacking(windowSeed, { maxDepth: 4 });
-    let stats;
+    let stats: { done: boolean } | undefined;
     for (let i = 0; i < 1000 && !stats?.done; i++) {
       const jobs = [viaJobs.takeWorkerJob(5), viaJobs.takeWorkerJob(5), viaJobs.takeWorkerJob(5)];
       for (const job of jobs.reverse()) {

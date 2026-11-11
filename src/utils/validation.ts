@@ -3,7 +3,6 @@ import { Fraction } from '../fraction';
 
 import type { Scalar } from '../types';
 
-
 export function scalarEqual(a: Scalar, b: Scalar, negative: boolean = false): boolean {
   if (typeof a === 'number' && typeof b === 'number') {
     if (negative) {
@@ -22,36 +21,35 @@ export function scalarEqual(a: Scalar, b: Scalar, negative: boolean = false): bo
   throw new Error('Cannot compare Scalars of different types.');
 }
 
-
 export function assertFinite(value: Scalar, name: string): void {
   if (!isFiniteScalar(value)) {
     throw new Error(`${name} must be a finite number.`);
   }
-};
+}
 
 export function assertNonZero(value: Scalar, name: string): void {
   if (isZeroScalar(value)) {
     throw new Error(`${name} must be non-zero.`);
   }
-};
+}
 
 export function assertPositive(value: Scalar, name: string): void {
   if (isNonPositiveScalar(value)) {
     throw new Error(`${name} must be positive.`);
   }
-};
+}
 
 export function assertNonNegative(value: Scalar, name: string): void {
   if (isNegativeScalar(value)) {
     throw new Error(`${name} must be non-negative.`);
   }
-};
+}
 
 export function assertNegative(value: Scalar, name: string): void {
   if (isNonNegativeScalar(value)) {
     throw new Error(`${name} must be negative.`);
   }
-};
+}
 
 export function isFiniteScalar(value: Scalar): boolean {
   if (typeof value === 'number') {

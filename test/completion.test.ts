@@ -221,8 +221,7 @@ describe('limits and tracking at their edges', () => {
     });
     untracked.generate();
 
-    const keys = (packing: ApollonianPacking) =>
-      packing.disks.map((disk) => [disk.xDot, disk.yDot, disk.beta]).sort();
+    const keys = (packing: ApollonianPacking) => packing.disks.map((disk) => [disk.xDot, disk.yDot, disk.beta]).sort();
     expect(untracked.numDisks).toBe(56);
     expect(keys(untracked)).toEqual(keys(tracked));
     expect(untracked.edges).toEqual([]);

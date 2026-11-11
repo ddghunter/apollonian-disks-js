@@ -30,6 +30,4 @@ for (const [curvature, count] of [...byCurvature].sort(ascending)) {
 
 // Convert a stored record back to an exact disk to ask geometric questions.
 const newest = new KocikDisk(packing.disks[packing.numDisks - 1]);
-console.log(
-  `last disk: center (${newest.x.toFraction()}, ${newest.y.toFraction()}), radius ${newest.r.toFraction()}`,
-);
+console.log(`last disk: center (${newest.x.toFraction()}, ${newest.y.toFraction()}), radius ${newest.r.toFraction()}`);

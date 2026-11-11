@@ -53,12 +53,9 @@ describe('rational strings', () => {
     expect(parseRational(text).equals(new Fraction(numerator, denominator))).toBe(true);
   });
 
-  it.each(['', '1.5', '1/0', '1/-2', ' 1', '1e3', 'NaN', 'Infinity', '--1', '1/2/3'])(
-    'rejects %j',
-    (text) => {
-      expect(() => parseRational(text)).toThrow('is not an exact rational');
-    },
-  );
+  it.each(['', '1.5', '1/0', '1/-2', ' 1', '1e3', 'NaN', 'Infinity', '--1', '1/2/3'])('rejects %j', (text) => {
+    expect(() => parseRational(text)).toThrow('is not an exact rational');
+  });
 
   it('formats in lowest terms with the sign on the numerator', () => {
     expect(formatRational(new Fraction(0))).toBe('0');
@@ -245,10 +242,12 @@ describe('records survive transport', () => {
 
     packing.mergeWorkerResult({
       jobId: result.jobId,
-      proposals: [{
-        face: result.proposals[0].face,
-        candidates: [{ ...candidate, xDot: doubled(candidate.xDot), beta: doubled(candidate.beta) }],
-      }],
+      proposals: [
+        {
+          face: result.proposals[0].face,
+          candidates: [{ ...candidate, xDot: doubled(candidate.xDot), beta: doubled(candidate.beta) }],
+        },
+      ],
     });
 
     expect(packing.disks[4].xDot).toBe(candidate.xDot);

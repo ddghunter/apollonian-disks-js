@@ -35,8 +35,7 @@ function tangencies(disks: KocikDisk[]): number {
   return count;
 }
 
-const sortedKeys = (packing: ApollonianPacking) =>
-  packing.kocikDisks.map((disk) => disk.packingDiskKey).sort();
+const sortedKeys = (packing: ApollonianPacking) => packing.kocikDisks.map((disk) => disk.packingDiskKey).sort();
 
 describe('KocikDisk.resize', () => {
   it('keeps the center and divides the radius by the factor', () => {
@@ -446,8 +445,7 @@ describe('ApollonianPacking.invert', () => {
     );
     direct.generate();
 
-    expect(packing.kocikDisks.filter((disk) => disk.vectorBeta.abs().compare(15) <= 0).length)
-      .toBe(direct.numDisks);
+    expect(packing.kocikDisks.filter((disk) => disk.vectorBeta.abs().compare(15) <= 0).length).toBe(direct.numDisks);
   });
 
   it('refuses, changing nothing, when a disk passes through the center of inversion', () => {
