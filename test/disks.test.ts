@@ -172,7 +172,12 @@ describe('KocikDisk basic checks', () => {
   it('throws for negative depth', () => {
     expect(() =>
       new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth: -1 })
-    ).toThrow('KocikDisk generation depth must be non-negative.');
+    ).toThrow('KocikDisk generation depth must be a non-negative integer.');
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5])('throws for a depth of %s', (depth) => {
+    expect(() => new KocikDisk({ xDot: 1, yDot: 2, beta: 3, depth }))
+      .toThrow('KocikDisk generation depth must be a non-negative integer.');
   });
 
   it('accepts a non-negative depth', () => {

@@ -21,7 +21,6 @@ import type {
 import { toFraction, toScalar } from '../utils';
 import { 
   assertFinite, 
-  assertNonNegative,
   isFiniteBeta,
   isFiniteScalar, 
   isNegativeScalar,
@@ -194,9 +193,9 @@ export class KocikDisk implements KocikDiskLike {
     // Depth is an optional property that can be used for various purposes 
     // (e.g. tracking recursion depth in Apollonian packings).
     // It does not affect the geometry of the disk, 
-    // but we validate it to ensure it's a non-negative number if provided.
-    if (depth !== undefined) {
-      assertNonNegative(depth, 'KocikDisk generation depth');
+    // but it must be a non-negative integer if provided: depth limits compare it.
+    if (depth !== undefined && (!Number.isInteger(depth) || depth < 0)) {
+      throw new Error('KocikDisk generation depth must be a non-negative integer.');
     }
     this.depth = depth;
   }

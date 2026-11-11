@@ -329,3 +329,13 @@ describe('the packing cannot be edited by hand', () => {
     expect(target.has(WINDOW_BOTTOM)).toBe(true);
   });
 });
+
+describe('seed depths', () => {
+  // A depth that is not a whole number defeats the depth limit, and a packing
+  // holding one cannot be restored from its own save.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5, -1])('rejects a seed disk with depth %s', (depth) => {
+    const seed = [WINDOW_MAIN, WINDOW_LEFT, WINDOW_RIGHT, { ...WINDOW_TOP, depth }];
+
+    expect(() => new ApollonianPacking(seed, { maxDepth: 2 })).toThrow(/depth must be a non-negative integer/);
+  });
+});
