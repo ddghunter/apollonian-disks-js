@@ -37,6 +37,11 @@ points and half-planes are experimental.
 
 - Inversion follows Chapter 8 of Kocik's text. It was incorrect for circles
   not centered at the origin.
+- A point inverts to a point, at distance r²/d on the same ray from the
+  center of inversion. The center itself has no image and throws.
+- A half-plane reports `x` and `y` and translates correctly for either
+  orientation, and `toEuclideanDisk` round-trips through `fromEuclidean`.
+- `resize` returns a point or a half-plane unchanged.
 - Disk records in a packing hold exact rational strings, not floating-point
   numbers, so a packing is exact at any depth and survives JSON unchanged.
 - A step that would need an irrational square root throws a clear error
