@@ -146,7 +146,7 @@ draft pull request for early feedback is fine.
 ## Uncertainty
 
 Some parts of the project are unfinished on purpose; the
-[README](README.md#stable-and-experimental) lists what is stable and what is
+[README](README.md#stable--experimental) lists what is stable and what is
 experimental. When something is mathematically uncertain, say so plainly in
 the code and in the pull request. A clear "not sure yet" is more useful than
 hiding uncertainty behind a clean API.
