@@ -400,7 +400,8 @@ The contract:
 - **A disk whose boundary passes through the circle's center is rejected.** Its
   image is a half-plane, and half-plane orientation is not implemented, so
   `invert` throws instead of guessing.
-- **A point inverts to a point.**
+- **A point inverts to a point**, at distance r²/d on the same ray from the
+  center. The center itself has no image and throws.
 - **The circle must be a finite disk.** A half-plane or a point throws.
 
 `packing.invert(circle)` inverts a whole packing in place. Edges, faces,

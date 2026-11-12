@@ -290,20 +290,28 @@ export class KocikDisk implements KocikDiskLike {
     }
   }
 
+  private get positionDivisor(): Fraction {
+    /**
+     * xDot = x · this. A half-plane stores its coordinates multiplied by its
+     * orientation, as `fromEuclidean` writes them.
+     */
+    return this.isHalfPlane ? new Fraction(this.orientation) : this.effectiveBeta;
+  }
+
   get x(): Fraction {
     /**
      * Euclidean x-coordinate of the disk's center, recovered from Kocik coordinates.
-     * For points and half-planes, this is simply xDot since the effective β is 1.
+     * For a point this is xDot; for a half-plane it is xDot times the orientation.
      */
-    return this.xDot.div(this.effectiveBeta);
+    return this.xDot.div(this.positionDivisor);
   }
 
   get y(): Fraction {
     /**
      * Euclidean y-coordinate of the disk's center, recovered from Kocik coordinates.
-     * For points and half-planes, this is simply yDot since the effective β is 1.
+     * For a point this is yDot; for a half-plane it is yDot times the orientation.
      */
-    return this.yDot.div(this.effectiveBeta);
+    return this.yDot.div(this.positionDivisor);
   }
 
   get r(): Scalar {
@@ -571,8 +579,6 @@ export class KocikDisk implements KocikDiskLike {
      * points inside the inversion circle to points outside
      * and vice versa, while preserving the space of disks.
      */
-    let newBeta: Scalar;
-
     if (!inversionCircle.isDisk) {
       throw new Error('The inversion circle must be a finite disk.');
     }
@@ -581,13 +587,23 @@ export class KocikDisk implements KocikDiskLike {
     // inversion circle, so shift it to the origin first and shift back at the end.
     const shifted = this.translate(inversionCircle.x.neg(), inversionCircle.y.neg());
 
+    const scaledGamma = shifted.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
+
     if (this.isPoint) {
-      newBeta = Number.POSITIVE_INFINITY; // Points remain points under inversion
-    } else {
-      newBeta = shifted.gamma.mul(inversionCircle.vectorBeta).mul(inversionCircle.vectorBeta);
+      // A point at distance d from the center goes to distance r²/d on the
+      // same ray; `scaledGamma` is d²/r².
+      if (scaledGamma.equals(0)) {
+        throw new Error('The center of inversion has no image.');
+      }
+      return new KocikDisk({
+        xDot: shifted.xDot.div(scaledGamma),
+        yDot: shifted.yDot.div(scaledGamma),
+        beta: Number.POSITIVE_INFINITY,
+        depth: this.depth,
+      }).translate(inversionCircle.x, inversionCircle.y);
     }
 
-    if (isZeroScalar(newBeta)) {
+    if (scaledGamma.equals(0)) {
       // TODO: Handle the case where the new beta is zero,
       // which would correspond to a half-plane & thus requires
       // specifying an orientation.
@@ -597,7 +613,7 @@ export class KocikDisk implements KocikDiskLike {
     return new KocikDisk({
       xDot: shifted.xDot,
       yDot: shifted.yDot,
-      beta: newBeta,
+      beta: scaledGamma,
       depth: this.depth,
     }).translate(inversionCircle.x, inversionCircle.y);
   }
@@ -657,30 +673,21 @@ export class KocikDisk implements KocikDiskLike {
      * This is not a scaling of the plane and does not preserve tangency with
      * other disks; use `dilate` for that. The factor must be positive.
      *
-     * xDot, yDot and β are all multiplied by the factor.
+     * xDot, yDot and β are all multiplied by the factor. A point or a
+     * half-plane has no curvature to change and is returned as it is.
      */
     const factorFrac = toFraction(factor);
     if (factorFrac.compare(0) <= 0) {
       throw new Error('Resize factor must be positive.');
     }
-
-    const newXDot = this.xDot.mul(factorFrac);
-    const newYDot = this.yDot.mul(factorFrac);
-    let newBeta: Scalar;
-
-    if (this.isHalfPlane) {
-      newBeta = 0; // Half-planes remain half-planes under scaling
-    } else if (this.isPoint) {
-      newBeta = Number.POSITIVE_INFINITY; // Points remain points under scaling
-    } else {
-      newBeta = this.vectorBeta.mul(factorFrac);
+    if (!this.isDisk) {
+      return this;
     }
 
     return new KocikDisk({
-      xDot: newXDot,
-      yDot: newYDot,
-      beta: newBeta,
-      orientation: this.orientation,
+      xDot: this.xDot.mul(factorFrac),
+      yDot: this.yDot.mul(factorFrac),
+      beta: this.vectorBeta.mul(factorFrac),
       depth: this.depth,
     });
   }
@@ -713,18 +720,8 @@ export class KocikDisk implements KocikDiskLike {
      * coordinates, while the beta remains unchanged since translation does
      * not affect the curvature of the disk.
      */
-    const dxFrac = toFraction(dx).mul(this.effectiveBeta);
-    const dyFrac = toFraction(dy).mul(this.effectiveBeta);
-
-    let newXDot: Fraction;
-    let newYDot: Fraction;
-    if (this.isHalfPlane && this.orientation < 0) {
-      newXDot = this.xDot.neg().add(dxFrac);
-      newYDot = this.yDot.neg().add(dyFrac);
-    } else {
-      newXDot = this.xDot.add(dxFrac);
-      newYDot = this.yDot.add(dyFrac);
-    }
+    const newXDot = this.xDot.add(toFraction(dx).mul(this.positionDivisor));
+    const newYDot = this.yDot.add(toFraction(dy).mul(this.positionDivisor));
 
     let newBeta: Scalar; // Translation does not change beta
     if (this.isPoint) {

@@ -170,6 +170,25 @@ describe('the ceiling on the number of disks', () => {
     expect(sortedDisks(packing)).toEqual(sortedDisks(depthThree()));
   });
 
+  it('can be saved and loaded when one completion of a face was deferred and the other met the ceiling', () => {
+    // The first completion of the face has curvature 15, beyond the limit;
+    // the second meets the ceiling, so the face is put back. It must not
+    // also stay deferred, or the saved state lists it twice.
+    const options = { maxCurvature: 10, maxDisks: 3 };
+    const packing = new ApollonianPacking([WINDOW_LEFT, WINDOW_RIGHT, WINDOW_TOP], options);
+
+    expect(() => packing.generate()).toThrow(/limit of 3 disks/);
+    expect(packing.pendingFaces).toEqual([[0, 1, 2]]);
+    expect(packing.deferredFaces).toEqual([]);
+
+    const restored = ApollonianPacking.fromJSON(JSON.parse(JSON.stringify(packing.toJSON())));
+    restored.generate({ maxDisks: 100 });
+    packing.generate({ maxDisks: 100 });
+
+    expect(restored.toJSON()).toEqual(packing.toJSON());
+    expect(packing.deferredFaces).toContainEqual([0, 1, 2]);
+  });
+
   it('is not an error to finish exactly at the ceiling', () => {
     const packing = new ApollonianPacking(windowSeed, { maxDisks: 8 });
 

@@ -893,7 +893,9 @@ export class ApollonianPacking {
         if (this.#diskStore.length >= limits.maxDisks) {
           // Put this face and every face after it back in the queue, so the
           // packing is valid and nothing is lost. Redoing this face is
-          // harmless: a disk it already added is then a duplicate.
+          // harmless: a disk it already added is then a duplicate. It is
+          // deferred again then, if it was deferred just now.
+          this.#deferredFaceStore.remove(...face);
           for (const { face: unmerged } of proposals.slice(position)) {
             this.#inFlight.delete(packingFaceKey(canonicalFace(unmerged[0], unmerged[1], unmerged[2])));
             this.#pendingFaceStore.add(...unmerged);

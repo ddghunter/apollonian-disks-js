@@ -377,9 +377,11 @@ describe('KocikDisk conversions', () => {
     const k = new KocikDisk({ xDot: 2, yDot: 3, beta: 0, orientation: -1 });
     expect(k.effectiveBeta).toEqual({ s: 1n, n: 1n, d: 1n });
     const e = k.toEuclideanDisk();
-    expect(e.x).toEqual({ s: 1n, n: 2n, d: 1n });
-    expect(e.y).toEqual({ s: 1n, n: 3n, d: 1n });
+    // A half-plane stores its coordinates multiplied by its orientation.
+    expect(e.x).toEqual({ s: -1n, n: 2n, d: 1n });
+    expect(e.y).toEqual({ s: -1n, n: 3n, d: 1n });
     expect(e.r).toBe(Number.NEGATIVE_INFINITY);
+    expect(KocikDisk.fromEuclidean(e).packingDiskKey).toBe(k.packingDiskKey);
   });
 
   it('converts a point to EuclideanDisk form', () => {
@@ -1145,6 +1147,34 @@ describe('KocikDisk.invert (Kocik Chapter 8)', () => {
   });
 });
 
+describe('KocikDisk.invert of a point', () => {
+  const point = (x: number | string, y: number | string, depth?: number) =>
+    new KocikDisk({ xDot: x, yDot: y, beta: Number.POSITIVE_INFINITY, depth });
+
+  it('moves a point to r²/d on the ray from the center', () => {
+    const image = point(2, 0).invert(UNIT_DISK);
+    expect(image.isPoint).toBe(true);
+    expectEqual(image.x, new Fraction(1, 2));
+    expectEqual(image.y, new Fraction(0));
+
+    const circle = KocikDisk.fromEuclidean({ x: 3, y: 1, r: 2 });
+    const off = point(5, -2, 4).invert(circle);
+    expectEqual(off.x, new Fraction(47, 13));
+    expectEqual(off.y, new Fraction(1, 13));
+    expect(off.depth).toBe(4);
+    expect(off.invert(circle).packingDiskKey).toBe(point(5, -2).packingDiskKey);
+  });
+
+  it('leaves a point on the circle where it is', () => {
+    expect(point(0, 1).invert(UNIT_DISK).packingDiskKey).toBe(point(0, 1).packingDiskKey);
+  });
+
+  it('refuses the center of inversion', () => {
+    const circle = KocikDisk.fromEuclidean({ x: 3, y: 1, r: 2 });
+    expect(() => point(3, 1).invert(circle)).toThrow('center of inversion');
+  });
+});
+
 describe('KocikDisk.resize', () => {
   it('scales an ordinary disk by a number', () => {
     const disk = KocikDisk.fromEuclidean({
@@ -1214,8 +1244,9 @@ describe('KocikDisk.resize', () => {
     expect(scaled.isDisk).toBe(false);
     expect(scaled.isPoint).toBe(false);
 
-    expectEqual(scaled.xDot, halfPlane.xDot.mul(5));
-    expectEqual(scaled.yDot, halfPlane.yDot.mul(5));
+    // A half-plane has no curvature to change, so it stays where it is.
+    expectEqual(scaled.xDot, halfPlane.xDot);
+    expectEqual(scaled.yDot, halfPlane.yDot);
     expectEqual(scaled.vectorBeta, new Fraction(0));
     expect(scaled.orientation).toBe(halfPlane.orientation);
     expect(scaled.depth).toBe(halfPlane.depth);
@@ -1235,8 +1266,9 @@ describe('KocikDisk.resize', () => {
     expect(scaled.isDisk).toBe(false);
     expect(scaled.isHalfPlane).toBe(false);
 
-    expectEqual(scaled.xDot, point.xDot.mul(new Fraction(4, 3)));
-    expectEqual(scaled.yDot, point.yDot.mul(new Fraction(4, 3)));
+    // resize keeps the center, and a point is only a center.
+    expectEqual(scaled.xDot, point.xDot);
+    expectEqual(scaled.yDot, point.yDot);
     expect(scaled.beta).toBe(null);
     expect(scaled.orientation).toBe(point.orientation);
     expect(scaled.depth).toBe(point.depth);
@@ -1474,6 +1506,24 @@ describe('KocikDisk.translate', () => {
     expect(translated.y.equals(new Fraction(1))).toBe(true);
     expect(translated.r).toBe(Number.NEGATIVE_INFINITY);
   });
+
+  it.each([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'moves a half-plane of radius %s and comes back',
+    (r) => {
+      const halfPlane = KocikDisk.fromEuclidean({ x: 2, y: 3, r });
+
+      expectEqual(halfPlane.x, new Fraction(2));
+      expectEqual(halfPlane.y, new Fraction(3));
+      expect(halfPlane.translate(0, 0).packingDiskKey).toBe(halfPlane.packingDiskKey);
+
+      const moved = halfPlane.translate(5, -2);
+      expectEqual(moved.x, new Fraction(7));
+      expectEqual(moved.y, new Fraction(1));
+      expect(moved.r).toBe(r);
+      expect(moved.translate(-5, 2).packingDiskKey).toBe(halfPlane.packingDiskKey);
+      expect(halfPlane.translate(1, 1).translate(4, -3).packingDiskKey).toBe(moved.packingDiskKey);
+    },
+  );
 
   it('keeps a point a point under translation', () => {
     const point = KocikDisk.fromEuclidean({

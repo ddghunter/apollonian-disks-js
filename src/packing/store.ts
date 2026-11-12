@@ -253,6 +253,15 @@ export class PendingFaceStore extends FaceStoreBase<PackingFace> {
     this.clearFaces();
   }
 
+  remove(i: number, j: number, k: number): void {
+    const key = this.keyOf(this.face(i, j, k));
+    const kept = this.faces.filter((face) => this.keyOf(face) !== key);
+    this.clearFaces();
+    for (const face of kept) {
+      this.addFaceItem(face);
+    }
+  }
+
   popBatch(): PackingFace[] {
     const batch = this.all;
     this.clear();
