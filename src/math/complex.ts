@@ -1,6 +1,7 @@
-import Fraction from 'fraction.js';
+import { Fraction } from '../fraction';
 
 import type { Scalar } from '../types';
+import { toFraction } from '../utils';
 import { sqrtFraction } from './fraction';
 
 export type ComplexFraction = {
@@ -17,7 +18,7 @@ export function complexSub(a: ComplexFraction, b: ComplexFraction): ComplexFract
 }
 
 export function complexScale(value: ComplexFraction, factor: Scalar): ComplexFraction {
-  const fraction = factor instanceof Fraction ? factor : new Fraction(factor);
+  const fraction = toFraction(factor);
   return { re: value.re.mul(fraction), im: value.im.mul(fraction) };
 }
 

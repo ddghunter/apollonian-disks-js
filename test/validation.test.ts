@@ -1,20 +1,20 @@
-import { describe, it, expect } from 'vitest';
 import Fraction from 'fraction.js';
+import { describe, expect, it } from 'vitest';
 import {
   assertFinite,
+  assertNegative,
+  assertNonNegative,
   assertNonZero,
   assertPositive,
-  assertNonNegative,
-  assertNegative,
-  isFiniteScalar,
   isFiniteBeta,
-  isZeroBeta,
-  isZeroScalar,
-  isNonPositiveScalar,
+  isFiniteScalar,
   isNegativeBeta,
   isNegativeScalar,
   isNonNegativeBeta,
   isNonNegativeScalar,
+  isNonPositiveScalar,
+  isZeroBeta,
+  isZeroScalar,
 } from '../src/utils';
 
 describe('assertFinite', () => {
@@ -31,21 +31,15 @@ describe('assertFinite', () => {
   });
 
   it('throws for NaN', () => {
-    expect(() => assertFinite(Number.NaN, 'value')).toThrow(
-      'value must be a finite number.'
-    );
+    expect(() => assertFinite(Number.NaN, 'value')).toThrow('value must be a finite number.');
   });
 
   it('throws for positive infinity', () => {
-    expect(() => assertFinite(Number.POSITIVE_INFINITY, 'value')).toThrow(
-      'value must be a finite number.'
-    );
+    expect(() => assertFinite(Number.POSITIVE_INFINITY, 'value')).toThrow('value must be a finite number.');
   });
 
   it('throws for negative infinity', () => {
-    expect(() => assertFinite(Number.NEGATIVE_INFINITY, 'value')).toThrow(
-      'value must be a finite number.'
-    );
+    expect(() => assertFinite(Number.NEGATIVE_INFINITY, 'value')).toThrow('value must be a finite number.');
   });
 });
 
@@ -62,15 +56,11 @@ describe('assertNonZero', () => {
   });
 
   it('throws for zero number', () => {
-    expect(() => assertNonZero(0, 'value')).toThrow(
-      'value must be non-zero.'
-    );
+    expect(() => assertNonZero(0, 'value')).toThrow('value must be non-zero.');
   });
 
   it('throws for zero Fraction', () => {
-    expect(() => assertNonZero(new Fraction(0), 'value')).toThrow(
-      'value must be non-zero.'
-    );
+    expect(() => assertNonZero(new Fraction(0), 'value')).toThrow('value must be non-zero.');
   });
 });
 
@@ -86,27 +76,19 @@ describe('assertPositive', () => {
   });
 
   it('throws for zero number', () => {
-    expect(() => assertPositive(0, 'value')).toThrow(
-      'value must be positive.'
-    );
+    expect(() => assertPositive(0, 'value')).toThrow('value must be positive.');
   });
 
   it('throws for zero Fraction', () => {
-    expect(() => assertPositive(new Fraction(0), 'value')).toThrow(
-      'value must be positive.'
-    );
+    expect(() => assertPositive(new Fraction(0), 'value')).toThrow('value must be positive.');
   });
 
   it('throws for negative numbers', () => {
-    expect(() => assertPositive(-1, 'value')).toThrow(
-      'value must be positive.'
-    );
+    expect(() => assertPositive(-1, 'value')).toThrow('value must be positive.');
   });
 
   it('throws for negative Fractions', () => {
-    expect(() => assertPositive(new Fraction(-1, 2), 'value')).toThrow(
-      'value must be positive.'
-    );
+    expect(() => assertPositive(new Fraction(-1, 2), 'value')).toThrow('value must be positive.');
   });
 });
 
@@ -123,15 +105,11 @@ describe('assertNonNegative', () => {
   });
 
   it('throws for negative numbers', () => {
-    expect(() => assertNonNegative(-1, 'value')).toThrow(
-      'value must be non-negative.'
-    );
+    expect(() => assertNonNegative(-1, 'value')).toThrow('value must be non-negative.');
   });
 
   it('throws for negative Fractions', () => {
-    expect(() => assertNonNegative(new Fraction(-1, 2), 'value')).toThrow(
-      'value must be non-negative.'
-    );
+    expect(() => assertNonNegative(new Fraction(-1, 2), 'value')).toThrow('value must be non-negative.');
   });
 });
 
@@ -147,27 +125,19 @@ describe('assertNegative', () => {
   });
 
   it('throws for zero number', () => {
-    expect(() => assertNegative(0, 'value')).toThrow(
-      'value must be negative.'
-    );
+    expect(() => assertNegative(0, 'value')).toThrow('value must be negative.');
   });
 
   it('throws for zero Fraction', () => {
-    expect(() => assertNegative(new Fraction(0), 'value')).toThrow(
-      'value must be negative.'
-    );
+    expect(() => assertNegative(new Fraction(0), 'value')).toThrow('value must be negative.');
   });
 
   it('throws for positive numbers', () => {
-    expect(() => assertNegative(1, 'value')).toThrow(
-      'value must be negative.'
-    );
+    expect(() => assertNegative(1, 'value')).toThrow('value must be negative.');
   });
 
   it('throws for positive Fractions', () => {
-    expect(() => assertNegative(new Fraction(1, 2), 'value')).toThrow(
-      'value must be negative.'
-    );
+    expect(() => assertNegative(new Fraction(1, 2), 'value')).toThrow('value must be negative.');
   });
 });
 

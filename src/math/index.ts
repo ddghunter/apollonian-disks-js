@@ -1,3 +1,4 @@
+export type { ComplexFraction } from './complex';
 export {
   complexAdd,
   complexMul,
@@ -5,7 +6,6 @@ export {
   complexSqrt,
   complexSub,
 } from './complex';
-export type { ComplexFraction } from './complex';
 export { bigintSqrt, sqrtFraction } from './fraction';
 export {
   arePackingDisksTangent,

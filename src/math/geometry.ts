@@ -1,19 +1,15 @@
-import Fraction from 'fraction.js';
-
 import { KocikDisk } from '../disks';
+import { Fraction } from '../fraction';
 import type { KocikDiskLike, PackingDisk } from '../types';
 import { isFiniteScalar, isZeroScalar } from '../utils/validation';
-import {
-  complexAdd,
-  complexMul,
-  complexScale,
-  complexSqrt,
-  complexSub,
-} from './complex';
+import { complexAdd, complexMul, complexScale, complexSqrt, complexSub } from './complex';
 import { sqrtFraction } from './fraction';
 
-
 export function computeDescartesCandidates(disks: PackingDisk[]): PackingDisk[] {
+  if (disks.length !== 3) {
+    throw new Error(`Descartes generation requires exactly 3 disks, received ${disks.length}.`);
+  }
+
   const kocikDisks = disks.map((disk) => new KocikDisk(disk));
 
   for (const disk of kocikDisks) {
@@ -22,29 +18,21 @@ export function computeDescartesCandidates(disks: PackingDisk[]): PackingDisk[] 
     }
   }
 
-  const betaSum = kocikDisks.reduce(
-    (sum, disk) => sum.add(disk.vectorBeta),
-    new Fraction(0),
-  );
-  const betaPairSum = kocikDisks[0].vectorBeta.mul(kocikDisks[1].vectorBeta)
+  const betaSum = kocikDisks.reduce((sum, disk) => sum.add(disk.vectorBeta), new Fraction(0));
+  const betaPairSum = kocikDisks[0].vectorBeta
+    .mul(kocikDisks[1].vectorBeta)
     .add(kocikDisks[1].vectorBeta.mul(kocikDisks[2].vectorBeta))
     .add(kocikDisks[2].vectorBeta.mul(kocikDisks[0].vectorBeta));
   const betaRoot = sqrtFraction(betaPairSum);
-  const betaCandidates = [
-    betaSum.add(betaRoot.mul(2)),
-    betaSum.sub(betaRoot.mul(2)),
-  ];
+  const betaCandidates = [betaSum.add(betaRoot.mul(2)), betaSum.sub(betaRoot.mul(2))];
 
   const centers = kocikDisks.map((disk) => ({ re: disk.xDot, im: disk.yDot }));
-  const centerSum = centers.reduce(
-    (sum, center) => complexAdd(sum, center),
-    { re: new Fraction(0), im: new Fraction(0) },
-  );
+  const centerSum = centers.reduce((sum, center) => complexAdd(sum, center), {
+    re: new Fraction(0),
+    im: new Fraction(0),
+  });
   const centerPairSum = complexAdd(
-    complexAdd(
-      complexMul(centers[0], centers[1]),
-      complexMul(centers[1], centers[2]),
-    ),
+    complexAdd(complexMul(centers[0], centers[1]), complexMul(centers[1], centers[2])),
     complexMul(centers[2], centers[0]),
   );
   const centerRoot = complexSqrt(centerPairSum);

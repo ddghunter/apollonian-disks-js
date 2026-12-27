@@ -6,3 +6,6 @@ coverage
 .idea
 .DS_Store
 *.tsbuildinfo
+docs/internal/
+docs/kocik/
+docs/superpowers/

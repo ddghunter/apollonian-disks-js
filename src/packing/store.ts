@@ -1,17 +1,12 @@
 import { KocikDisk } from '../disks';
-import type {
-  KocikDiskData,
-  PackingDisk,
-  PackingEdge,
-  PackingFace,
-  ProcessedPackingFace,
-} from '../types';
+import type { KocikDiskData, PackingDisk, PackingEdge, PackingFace, ProcessedPackingFace } from '../types';
 
 // ------------------------------------------------------------------------
 // HELPER FUNCTIONS
 // ------------------------------------------------------------------------
 export function canonicalFace(i: number, j: number, k: number): PackingFace {
-  return [i, j, k].sort((a, b) => a - b) as PackingFace;
+  const [a, b, c] = [i, j, k].sort((x, y) => x - y);
+  return [a, b, c];
 }
 
 export function packingFaceKey(face: PackingFace): string {
@@ -42,7 +37,7 @@ abstract class KeyedStore {
   }
 }
 
-abstract class FaceStoreBase<T> extends KeyedStore {
+abstract class FaceStoreBase<T extends readonly number[]> extends KeyedStore {
   protected readonly faces: T[];
 
   constructor(faces: T[] = []) {
@@ -75,14 +70,18 @@ abstract class FaceStoreBase<T> extends KeyedStore {
   }
 
   protected addFaceItem(item: T): boolean {
-    const face = this.faceFromItem(item);
-    const key = this.keyOf(face);
-    if (!this.registerKey(key)) {
+    if (!this.registerKey(this.itemKey(item))) {
       return false;
     }
 
-    this.faces.push(item);
+    // Store a frozen copy: the key registered above describes this record,
+    // so the record must not change while it is in the store.
+    this.faces.push(Object.freeze([...item]) as unknown as T);
     return true;
+  }
+
+  protected itemKey(item: T): string {
+    return this.keyOf(this.faceFromItem(item));
   }
 
   protected clearFaces(): void {
@@ -97,7 +96,7 @@ abstract class FaceStoreBase<T> extends KeyedStore {
 // DISK STORE CLASSES
 // ------------------------------------------------------------------------
 export class PackingDiskStore extends KeyedStore {
-  private readonly disks: PackingDisk[];
+  private readonly disks: Readonly<PackingDisk>[];
 
   constructor(initialDisks: Array<KocikDiskData | PackingDisk>) {
     super();
@@ -112,11 +111,11 @@ export class PackingDiskStore extends KeyedStore {
     return this.disks.length;
   }
 
-  get all(): PackingDisk[] {
+  get all(): Readonly<PackingDisk>[] {
     return [...this.disks];
   }
 
-  get(index: number): PackingDisk {
+  get(index: number): Readonly<PackingDisk> {
     const disk = this.disks[index];
     if (disk === undefined) {
       throw new Error(`No disk exists at index ${index}.`);
@@ -136,7 +135,8 @@ export class PackingDiskStore extends KeyedStore {
       throw new Error('Cannot add duplicate disk to packing.');
     }
 
-    this.disks.push(disk);
+    // Frozen so a reader cannot change geometry out from under its key.
+    this.disks.push(Object.freeze(disk));
     return this.disks.length - 1;
   }
 
@@ -144,16 +144,39 @@ export class PackingDiskStore extends KeyedStore {
     return this.hasKey(PackingDiskStore.keyOf(input));
   }
 
-  static toPackingDisk(
-    input: KocikDiskData | PackingDisk | KocikDisk,
-    parentFace?: string,
-  ): PackingDisk {
+  /**
+   * Replaces every disk with its image under `transform`, keeping indexes,
+   * depth and parentFace. Records are replaced one at a time, so no second
+   * copy of the store is built. The transform must send distinct disks to
+   * distinct disks (any similarity of the plane does).
+   *
+   * Every image is computed twice: a first pass that stores nothing, so a
+   * transform that throws for any disk changes nothing. Caching that pass
+   * would save time, at the cost of a second copy of the store.
+   */
+  transformAll(transform: (disk: KocikDisk) => KocikDisk): void {
+    const imageOf = (previous: Readonly<PackingDisk>): PackingDisk =>
+      transform(new KocikDisk(previous)).toPackingDisk(previous.parentFace);
+
+    this.disks.forEach(imageOf);
+    this.clearKeys();
+
+    for (let index = 0; index < this.disks.length; index++) {
+      const previous = this.disks[index];
+      const record = imageOf(previous);
+      if (previous.depth !== undefined) {
+        record.depth = previous.depth;
+      }
+
+      this.registerKey(PackingDiskStore.keyOf(record));
+      this.disks[index] = Object.freeze(record);
+    }
+  }
+
+  static toPackingDisk(input: KocikDiskData | PackingDisk | KocikDisk, parentFace?: string): PackingDisk {
     const disk = PackingDiskStore.toKocikDisk(input);
-    const inputParentFace = input instanceof KocikDisk
-      ? undefined
-      : 'parentFace' in input
-        ? input.parentFace
-        : undefined;
+    const inputParentFace =
+      input instanceof KocikDisk ? undefined : 'parentFace' in input ? input.parentFace : undefined;
 
     return disk.toPackingDisk(parentFace ?? inputParentFace);
   }
@@ -201,7 +224,7 @@ export class PackingEdgeStore extends KeyedStore {
       return false;
     }
 
-    this.edges.push(edge);
+    this.edges.push(Object.freeze(edge));
     return true;
   }
 
@@ -220,7 +243,7 @@ export class PackingEdgeStore extends KeyedStore {
 
 // ------------------------------------------------------------------------
 // FACE STORE CLASSES
-// ------------------------------------------------------------------------  
+// ------------------------------------------------------------------------
 export class PendingFaceStore extends FaceStoreBase<PackingFace> {
   add(i: number, j: number, k: number): boolean {
     return this.addFaceItem(this.face(i, j, k));
@@ -228,6 +251,15 @@ export class PendingFaceStore extends FaceStoreBase<PackingFace> {
 
   clear(): void {
     this.clearFaces();
+  }
+
+  remove(i: number, j: number, k: number): void {
+    const key = this.keyOf(this.face(i, j, k));
+    const kept = this.faces.filter((face) => this.keyOf(face) !== key);
+    this.clearFaces();
+    for (const face of kept) {
+      this.addFaceItem(face);
+    }
   }
 
   popBatch(): PackingFace[] {
@@ -260,15 +292,52 @@ export class PendingFaceStore extends FaceStoreBase<PackingFace> {
     return batch;
   }
 
+  // Sort here too, so faces given to the constructor are keyed the same way
+  // as faces passed to `add`.
+  protected addFaceItem(item: PackingFace): boolean {
+    return super.addFaceItem(this.face(item[0], item[1], item[2]));
+  }
+
   protected faceFromItem(item: PackingFace): PackingFace {
     return item;
   }
 }
 
+/**
+ * Records which disk each processed face produced. A face can have two
+ * children (the two Descartes completions), so there is one record per
+ * face-and-child pair and `length` counts records, not distinct faces.
+ */
 export class ProcessedFaceStore extends FaceStoreBase<ProcessedPackingFace> {
+  private readonly faceKeys = new Set<string>();
+
   add(i: number, j: number, k: number, child: number): boolean {
     const face = this.face(i, j, k);
     return this.addFaceItem([face[0], face[1], face[2], child]);
+  }
+
+  has(i: number, j: number, k: number): boolean {
+    return this.faceKeys.has(this.keyOf(this.face(i, j, k)));
+  }
+
+  childrenOf(i: number, j: number, k: number): number[] {
+    const key = this.keyOf(this.face(i, j, k));
+    return this.faces.filter((item) => this.keyOf(this.faceFromItem(item)) === key).map((item) => item[3]);
+  }
+
+  protected addFaceItem(item: ProcessedPackingFace): boolean {
+    const face = this.faceFromItem(item);
+    const record: ProcessedPackingFace = [face[0], face[1], face[2], item[3]];
+    if (!super.addFaceItem(record)) {
+      return false;
+    }
+
+    this.faceKeys.add(this.keyOf(face));
+    return true;
+  }
+
+  protected itemKey(item: ProcessedPackingFace): string {
+    return item.join(':');
   }
 
   protected faceFromItem(item: ProcessedPackingFace): PackingFace {

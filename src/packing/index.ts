@@ -1,15 +1,3 @@
-export { ApollonianPacking } from './graph';
-export {
-  PackingDiskStore,
-  PackingEdgeStore,
-  PendingFaceStore,
-  ProcessedFaceStore,
-  canonicalFace,
-  packingFaceKey,
-} from './store';
-export {
-  processPackingFaces,
-} from './worker';
 export type {
   PackingFaceJob,
   PackingFaceParents,
@@ -17,3 +5,13 @@ export type {
   PackingWorkerJob,
   PackingWorkerResult,
 } from '../types';
+export { ApollonianPacking, DEFAULT_MAX_DISKS } from './graph';
+export {
+  canonicalFace,
+  PackingDiskStore,
+  PackingEdgeStore,
+  PendingFaceStore,
+  ProcessedFaceStore,
+  packingFaceKey,
+} from './store';
+export { processPackingFaces } from './worker';
