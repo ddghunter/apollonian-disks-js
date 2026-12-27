@@ -1,130 +1,117 @@
 # Apollonian Disks JS
 
-A TypeScript library for generating and transforming Apollonian disk packings
-with exact rational arithmetic, using the disk coordinates introduced by Jerzy
-Kocik.
+<p align="center">
+  <img src="assets/packing.svg" width="380" alt="An Apollonian packing: a large circle filled with tangent disks, the largest labeled with their curvatures 2, 2, 3, 3, 6 and 15">
+</p>
+
+[![Node 20+](https://img.shields.io/badge/Node-20%2B-blue.svg)](package.json)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+Generate and transform Apollonian disk packings in TypeScript, with exact
+fractions from the first disk to the last. The disks use the coordinates
+introduced by Jerzy Kocik.
+
+**Working in Python?** Use the sister library,
+[apollonian-disks-py](https://github.com/ddghunter/apollonian-disks-py). It
+generates the same packings and reads the same files.
+
+## Quick Start
 
 ```js
 import { ApollonianPacking } from 'apollonian-disks';
 
-// Four mutually tangent disks: an outer disk and three inside it.
-const seed = [
+// The packing in the picture: an outer disk and two disks inside it.
+const seeds = [
   { xDot: 0, yDot: 0, beta: -1 },
   { xDot: -1, yDot: 0, beta: 2 },
   { xDot: 1, yDot: 0, beta: 2 },
-  { xDot: 0, yDot: 2, beta: 3 },
 ];
 
-const packing = new ApollonianPacking(seed, { maxDepth: 3 });
+const packing = new ApollonianPacking(seeds, { maxCurvature: 50 });
 packing.generate();
 
-console.log(packing.numDisks);     // 56
-console.log(packing.edges.length); // 162 tangencies
+packing.numDisks;     // 69
+packing.edges.length; // 201 pairs of tangent disks
 ```
 
-## Documentation
+## Install
 
-| If you want to | Read |
-| --- | --- |
-| Run it for the first time, with no programming experience | [Getting Started](docs/getting-started.md) |
-| Use it in your own code | [Guide](docs/guide.md) |
-| Change the library or add to it | [Contributing](CONTRIBUTING.md) |
+The package is not on npm yet. You need Node 20 or newer to build it from a
+clone:
 
-## Why This Exists
+```sh
+git clone https://github.com/ddghunter/apollonian-disks-js
+cd apollonian-disks-js
+npm install
+npm run build
+node examples/apollonian-window.mjs
+```
 
-The project explores Apollonian disk packings using the coordinate system
-introduced by Jerzy Kocik. Instead of treating a disk only as a Euclidean
-center and radius, the code represents disks using algebraic coordinates:
+New to programming? [Getting Started](docs/getting-started.md) covers each
+step, including how to install Node.
+
+## What You Can Do
+
+- **Generate** a packing up to a depth or a curvature, all at once or in
+  batches you can pause and resume.
+- **Transform** a whole packing in place: translate it, scale it, or invert it
+  in a circle.
+- **Question** a single disk: what it touches, where, and whether four disks
+  form a Descartes configuration.
+- **Save** a packing as JSON, then load it and carry on generating.
+- **Hand off** the arithmetic to a web worker as plain data.
+
+The [guide](docs/guide.md) explains each of these.
+
+## Exact Coordinates
+
+A disk with center (x, y) and radius r is stored as three fractions:
 
 ```txt
-xDot = x / r
-yDot = y / r
-beta = 1 / r
-gamma = (xDot^2 + yDot^2 - 1) / beta
+xDot = x / r     yDot = y / r     beta = 1 / r
 ```
 
-That turns geometric questions like "are these disks tangent?" into exact
-algebraic checks. Every value is a rational number stored exactly, so a
-packing generated to any depth has no rounding error in it.
+A negative radius means the region outside the circle. In these coordinates,
+"do these disks touch?" is an exact test, so rounding cannot add a disk twice
+or miss a tangency. Inputs that are not exact, such as `0.1`, are refused;
+write `'1/10'`.
 
-The longer-term hope is a useful playground for:
+## Sister Libraries
 
-- generating and inspecting Apollonian packings
-- experimenting with Kocik disk coordinates
-- building graph-based tools around disk tangency
-- visualizing the structure of packings
-- testing mathematical ideas in code without losing exactness to
-  floating-point error
-
-## Origin & Intent
-
-This project began as a response to Jerzy Kocik's request for an interactive
-disk dashboard: a place to play with disks, transformations, and packing
-structure. The code in this repository grew from that dashboard idea into a
-small TypeScript library for the underlying disk and graph logic.
-
-It is shared openly to support mathematical exploration, collaboration, and
-further development by interested students and researchers. The project is not
-intended as a private claim over the ideas; it is meant to make the work easier
-to inspect, test, discuss, and extend.
-
-## Installing
-
-The package is not on npm yet. For now, download or clone this repository and
-build it, which takes two commands:
-
-```sh
-npm install
-```
-
-```sh
-npm run build
-```
-
-[Getting Started](docs/getting-started.md) walks through this step by step,
-including installing Node. Node 20 or newer is required.
-
-## What It Does
-
-- **Exact disks.** `KocikDisk` holds one disk exactly and answers questions
-  about it: tangency, the point of tangency, Descartes configurations, and
-  conversion to and from center and radius.
-- **Packing generation.** `ApollonianPacking` grows a packing from three or
-  more seed disks, up to a depth or a curvature limit, all at once or in
-  batches that can be paused and continued.
-- **Maps of the whole plane.** A packing can be translated, scaled and
-  inverted in a circle, in place, keeping its structure.
-- **Saving and restoring.** A packing goes to JSON and back exactly, and
-  carries on generating where it stopped.
-- **Work elsewhere.** The arithmetic can be handed to a web worker as plain
-  data and merged back.
-- **Limits on growth.** A size limit on each exact value and a ceiling on the
-  number of disks stop a run before it exhausts memory, without losing work.
+| | JS (this one) | [Python](https://github.com/ddghunter/apollonian-disks-py) |
+| --- | --- | --- |
+| Runs on | Node 20+ | Python 3.11+ |
+| A packing's disks | Plain records of exact strings | `KocikDisk` objects |
+| Generate in batches or in a worker | Yes | No |
+| Dependencies | `fraction.js` | None |
+| Saved packings | Same JSON | Same JSON |
 
 ## Stable & Experimental
 
-This is version 0.1.0, the first release. Until 1.0, names and behavior may
-still change between versions.
+This is version 0.1.0. Names and behavior may change before 1.0.
 
-**Stable: finite disks.** Disks with a finite, nonzero radius, including an
-outer disk written with a negative radius, are what the library is built and
-tested for. This covers `KocikDisk` operations on such disks, packing
-generation, `translate`, `dilate` and `invert`, saving and restoring, and the
-worker job methods.
+- **Stable:** disks with a finite, nonzero radius, including an outer disk
+  with a negative radius, and everything a packing does with them.
+- **Experimental:** points and half-planes. `KocikDisk` can represent both,
+  but neither can seed a packing, and an inversion or dilation whose result
+  would be a half-plane throws.
+- **Not included:** drawing, and a way to cancel `generate()` partway. Use
+  `generateBatch` when you need to stop early.
 
-**Experimental: points and half-planes.** `KocikDisk` can represent a point
-(infinite curvature) and a half-plane (infinite radius), but support is
-incomplete. They cannot be used as seed disks, and an inversion or dilation
-whose result would be a half-plane throws instead of returning one.
+## Origin
 
-**Not included:**
+Jerzy Kocik asked for an interactive dashboard for playing with disks and
+their transformations. This library grew out of that idea, and is shared so
+students and researchers can inspect, test and extend it.
 
-- visualization; this package produces the disks, and drawing them is left to
-  other tools
-- a time limit or cancellation inside `generate()`; use `generateBatch` when
-  you need to stop early
-- processing faces in order of size; they are processed in queue order
+## Contributing
+
+Pull requests are welcome, whether you bring math, code, a clearer
+explanation or a picture. You do not need to know the whole codebase: a failing
+test or a small example is a good first one. [Contributing](CONTRIBUTING.md)
+has the setup and some ideas to start from.
 
 ## License
 
-This project is licensed under the MIT License. See `LICENSE` for details.
+[MIT](LICENSE)

@@ -120,7 +120,7 @@ rounded, so the library asks for the exact value instead of guessing it. Write
 
 `Infinity` keeps its two special meanings: as `beta` it marks a point, and as a
 Euclidean radius it marks a half-plane. Points and half-planes are
-experimental; see [Stable And Experimental](../README.md#stable-and-experimental).
+experimental; see [Stable And Experimental](../README.md#stable--experimental).
 
 ### The Size Limit On One Value
 
