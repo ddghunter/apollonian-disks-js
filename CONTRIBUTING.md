@@ -82,7 +82,7 @@ test/
 data/                  Packings from another program, used as reference data
 test-package/          Checks that load the built package by name
 examples/              Runnable scripts
-docs/                  The guide and the beginner instructions
+docs/                  The guide, the design and the beginner instructions
 ```
 
 Tests import from `src` directly. Examples and `test-package/` import the

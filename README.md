@@ -13,8 +13,8 @@ fractions from the first disk to the last. The disks use the coordinates
 introduced by Jerzy Kocik.
 
 **Working in Python?** Use the sister library,
-[apollonian-disks-py](https://github.com/ddghunter/apollonian-disks-py). It
-generates the same packings and reads the same files.
+[apollonian-disks-py](https://github.com/ddghunter/apollonian-disks-py). The two
+can open each other's saved packings.
 
 ## Quick Start
 
@@ -87,6 +87,8 @@ write `'1/10'`.
 | Dependencies | `fraction.js` | None |
 | Saved packings | Same JSON | Same JSON |
 
+Each library has its own API and version number. They share the JSON format.
+
 ## Stable & Experimental
 
 This is version 0.1.0. Names and behavior may change before 1.0.
@@ -110,7 +112,8 @@ students and researchers can inspect, test and extend it.
 Pull requests are welcome, whether you bring math, code, a clearer
 explanation or a picture. You do not need to know the whole codebase: a failing
 test or a small example is a good first one. [Contributing](CONTRIBUTING.md)
-has the setup and some ideas to start from.
+has the setup and some ideas to start from, and [Design](docs/design.md)
+describes how each part behaves.
 
 ## License
 
