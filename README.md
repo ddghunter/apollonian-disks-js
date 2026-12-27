@@ -98,6 +98,8 @@ This is version 0.1.0. Names and behavior may change before 1.0.
 - **Experimental:** points and half-planes. `KocikDisk` can represent both,
   but neither can seed a packing, and an inversion or dilation whose result
   would be a half-plane throws.
+- **Skipped without an error:** straight lines. If a shape touching three disks
+  would be a line, as for curvatures 1, 1 and 4, `generate()` leaves it out.
 - **Not included:** drawing, and a way to cancel `generate()` partway. Use
   `generateBatch` when you need to stop early.
 
