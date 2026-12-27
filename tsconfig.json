@@ -14,5 +14,5 @@
     "ignoreDeprecations": "6.0",
     "outDir": "dist"
   },
-  "include": ["src", "test", "vitest.config.ts", "tsup.config.ts"]
+  "include": ["src", "test", "vitest.config.mts", "tsup.config.ts"]
 }
